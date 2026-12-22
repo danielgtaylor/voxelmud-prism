@@ -122,13 +122,16 @@ try {
   await tap('.dynamicsOpen')
   await shot('PhoneLoud')
   assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
-  await p.goto(pathToFileURL(resolve('build/Storm-eye.html')).href)
+  // Open a fresh invitation without depending on separately rendered scene files.
+  const storm = encode(studies.find((s) => s.name === 'Storm eye').scene)
+  await p.goto('about:blank')
+  await p.goto(url + '#' + storm + '!f')
   await p.waitForSelector('#invite #accept')
   assert.equal(await p.textContent('#accept'), 'Play First Light')
   assert.equal(await p.getAttribute('#play', 'aria-label'), 'Play First Light')
   await tap('#accept')
   await p.waitForSelector('#play[aria-label="Stop First Light"]')
-  assert.equal(await code(), encode(studies.find((s) => s.name === 'Storm eye').scene))
+  assert.equal(await code(), storm)
   // Audition exactly the new collection without replacing a playing song.
   await tap('#source')
   await tap('button:has-text("Sunroof")')
