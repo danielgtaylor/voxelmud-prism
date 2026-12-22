@@ -37,12 +37,15 @@ import { BeatClock } from '../src/clocks.ts'
 import { Shockwaves } from '../src/shockwave.ts'
 import { FeatureBank } from '../src/features.ts'
 import { Modulator } from '../src/modulation.ts'
+import { FrameBudget } from '../src/timing.ts'
 
 test('every preset has a unique, editable and shareable rack', () => {
   assert.deepEqual(decode(encode(fresh([]))), fresh([]))
+  const previews = JSON.parse(readFileSync(new URL('../media/previews.json', import.meta.url)))
   const seen = new Set()
   for (const { name, scene } of studies) {
     const code = encode(scene)
+    assert(previews[code]?.startsWith('data:image/webp;base64,'), name + ' needs node scripts/previews.mjs')
     assert(!seen.has(code), name)
     seen.add(code)
     assert.deepEqual(decode(code), scene, name)
@@ -52,6 +55,61 @@ test('every preset has a unique, editable and shareable rack', () => {
       assert(keywords(scene).includes(toolName(b).toLowerCase()), name)
     }
   }
+  assert.equal(Object.keys(previews).length, seen.size)
+})
+
+test('frame budget respects display caps, sheds GPU load and recovers when capped', () => {
+  const rates = [
+    [30, 30, 30],
+    [60, 60, 30],
+    [75, 75, 25],
+    [90, 90, 30],
+    [120, 60, 30],
+    [144, 72, 28.8],
+  ]
+  for (const [hz, normal, saving] of rates) {
+    for (const saver of [false, true]) {
+      const b = new FrameBudget()
+      let last = 0
+      for (let i = 0; i < 5 * hz; i++) {
+        const t = Math.round((i * 1000) / hz)
+        if (!b.ready(t, saver)) continue
+        if (i > hz) assert(Math.abs(t - last - 1000 / (saver ? saving : normal)) <= 1, hz + ' Hz')
+        last = t
+      }
+      assert(last > 4900)
+    }
+  }
+  const b = new FrameBudget()
+  let now = 0
+  function run(deltas, cost, seconds, type = 'GPU', saver = false) {
+    const stop = now + 1000 * seconds
+    for (let i = 0; now < stop; i++) {
+      const dt = deltas[i % deltas.length]
+      now += dt
+      b.ready(now, saver)
+      b.observe(dt)
+      b.sample(now)?.(cost, type)
+    }
+  }
+  run([33.33], 20, 7)
+  assert.equal(b.quality, 1)
+  run([18.18], 18, 2.2)
+  assert.equal(b.quality, 0.84)
+  run([16.67, 33.33], 19, 5)
+  assert(b.quality < 1)
+  run([50], 24, 9, 'Queue')
+  assert.equal(b.quality, 0.52)
+  run([22.2], 5, 10)
+  run([33.33], 5, 10, 'GPU', true)
+  assert.equal(b.quality, 0.52)
+  run([33.33], 5, 42)
+  assert.equal(b.quality, 1)
+  b.lowMemory()
+  run([16.67], 5, 50)
+  assert.equal(b.quality, 0.84)
+  run([333], 300, 10)
+  assert.equal(b.quality, 0.52)
 })
 
 test('effect previews preserve masks, routes and centers without mutating the source', () => {

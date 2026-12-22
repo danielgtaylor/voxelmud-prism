@@ -1,6 +1,132 @@
-// One asynchronous read at a time, sampled only for the main Make canvas.
+// One asynchronous read at a time, sampled only for the main canvas.
 // Time from the first render/compute pass through the presentation pass.
 export type Sample = (ms: number, metric: 'GPU' | 'Queue') => void
+
+// Only slow a display by whole refresh intervals, e.g. 120 → 60 or 144 → 72.
+// Keep the pacing estimate separate from the quality controller. A missed
+// deadline shouldn't automatically buy the renderer a larger time budget.
+const normal = 1000 / 60
+export class FrameBudget {
+  quality = 1
+  fps = 0
+  private ceiling = 100
+  private saver = false
+  private lastTick = -Infinity
+  private lastDraw = -Infinity
+  private tick = normal
+  private readonly ticks: number[] = []
+  private capped = false
+  private probe?: { quality: number; cost: number }
+  private elapsed = 0
+  private frames = 0
+  private shortest = Infinity
+  private roomy = 0
+  private readonly costs: number[] = []
+  private metric = ''
+  private generation = 0
+  private lastSample = -Infinity
+
+  reset() {
+    this.fps = this.roomy = 0
+    this.probe = undefined
+    this.capped = false
+    this.clearWindow()
+  }
+  lowMemory() {
+    this.ceiling = Math.max(52, Math.round(this.quality * 100) - 16)
+    this.quality = 0.52
+    this.reset()
+  }
+  private clearWindow() {
+    this.generation++
+    this.elapsed = this.frames = this.costs.length = 0
+    this.shortest = Infinity
+    this.lastSample = -Infinity
+  }
+  ready(now: number, saver: boolean) {
+    if (this.saver !== saver) {
+      this.saver = saver
+      this.reset()
+    }
+    const gap = now - this.lastTick
+    this.lastTick = now
+    if (gap >= 3 && gap < 100) {
+      if (gap < 25) this.capped = false
+      this.ticks.push(gap)
+      if (this.ticks.length === 12) {
+        this.ticks.sort((a, b) => a - b)
+        // A lower quartile ignores occasional missed callbacks.
+        this.tick = this.ticks[3]
+        this.ticks.length = 0
+      }
+    }
+    const every = saver
+      ? Math.ceil(2 * normal / this.tick - 0.2)
+      : Math.floor(normal / this.tick + 0.1)
+    if (every > 1 && now - this.lastDraw < (every - 0.5) * this.tick) return false
+    this.lastDraw = now
+    return true
+  }
+
+  observe(ms: number) {
+    if (ms < 3) return
+    this.elapsed += Math.min(ms, 250)
+    this.shortest = Math.min(this.shortest, ms)
+    this.frames++
+    if (this.elapsed < 2000) return
+    const interval = this.elapsed / this.frames
+    this.fps = Math.round(1000 / interval)
+    const queue = this.metric === 'Queue'
+    const costs = this.costs.sort((a, b) => a - b)
+    const cost = costs[Math.floor(costs.length / 2)]
+    const measured = costs.length >= (queue ? 4 : 3)
+    // At a steady 30 fps, try a lower resolution once. If the GPU then
+    // fits a 60 Hz frame or the reduction didn't help, respect the cap.
+    const steady30 = this.shortest > 25 && interval >= 31 && interval < 36
+    const expensive = queue ? 1.2 : 0.84
+    const fits = cost <= normal * expensive
+    const noBenefit = this.probe && cost >= this.probe.cost * 0.9
+    if (!this.saver && steady30 && measured && !this.capped && (fits || noBenefit)) {
+      this.capped = true
+      if (this.probe) this.quality = this.probe.quality
+    }
+    this.probe = undefined
+    const target = this.saver || this.capped ? normal * 2 : normal
+    const slow = interval > target * 1.06
+    const overloaded = measured ? cost > target * expensive : interval > 40
+    if (slow && overloaded) {
+      if (steady30 && measured) this.probe = { quality: this.quality, cost }
+      this.quality = Math.max(52, Math.round(this.quality * 100) - 16) / 100
+      this.roomy = 0
+    } else {
+      // Queue includes scheduling and earlier work. Require a sustained
+      // margin before moving up, and keep the savings in Energy saver.
+      const cheap = measured && cost < target * (queue ? 0.72 : 0.56)
+      this.roomy = !this.saver && !slow && cheap ? this.roomy + 1 : 0
+      if (this.roomy === 3) {
+        this.quality = Math.min(this.ceiling, Math.round(this.quality * 100) + 8) / 100
+        this.roomy = 0
+      }
+    }
+    this.clearWindow()
+  }
+
+  sample(now: number, meter?: Sample): Sample | undefined {
+    if (!meter && now - this.lastSample < 400) return
+    this.lastSample = now
+    const version = this.generation
+    return (ms, type) => {
+      meter?.(ms, type)
+      if (version !== this.generation) return
+      if (type !== this.metric) {
+        this.costs.length = 0
+        this.metric = type
+      }
+      this.costs.push(ms)
+    }
+  }
+}
+
 export function frameProbe(device: GPUDevice) {
   const queries = device.features.has('timestamp-query')
     ? device.createQuerySet({ type: 'timestamp', count: 2 })

@@ -187,20 +187,35 @@ const knobOffset = 436,
   opOffset = 448
 export async function renderer(
   canvas: HTMLCanvasElement,
-  onError: (msg: string) => void = console.error,
+  onError: (msg: string, memory: boolean) => void = console.error,
 ) {
   const adapter = await navigator.gpu?.requestAdapter()
   if (!adapter) throw Error('Prism needs WebGPU. Try Safari 26 or recent Chrome on HTTPS or localhost.')
   const device = await adapter.requestDevice({
     requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
   })
+  try {
+    return await initialize(canvas, device, onError)
+  } catch (e) {
+    device.destroy()
+    throw e
+  }
+}
+
+async function initialize(
+  canvas: HTMLCanvasElement,
+  device: GPUDevice,
+  onError: (msg: string, memory: boolean) => void,
+) {
   const probe = frameProbe(device)
   device.addEventListener('uncapturederror', (e) => {
     console.error(e.error.message)
+    const memory = e.error instanceof GPUOutOfMemoryError
     onError(
-      e.error instanceof GPUOutOfMemoryError
+      memory
         ? 'Graphics memory low. Remove effects or reduce the window size.'
         : 'Graphics error. Save your scene code and reopen Prism.',
+      memory,
     )
   })
   const format = navigator.gpu.getPreferredCanvasFormat()
@@ -403,13 +418,17 @@ export async function renderer(
       brushes: new WeakMap<Block, Watercolor>(),
       inks: new Map<Block, Surface[]>(),
       grids: new Map<Block, Surface[]>(),
+      lines: new Map<Block, { image: Surface; buffer: WaveRows }>(),
+      history: new Map<Block, Surface>(),
+      subpixel: new WeakMap<Block, number>(),
+      dissolve: { still: undefined as Surface | undefined, fade: 1 },
     }
   }
   const live = simulation()
   const sent = new WeakSet<Block>()
   // Three full-size scratch surfaces suffice even at the layer boundary.
   // State is keyed by block identity so a reorder cannot borrow a sibling's trail.
-  function pool(w: number, h: number, preview = false) {
+  function pool(w: number, h: number, preview = false, quality = 1) {
     const scratch = [surface(w, h), surface(w, h), surface(w, h)]
     const lo = [surface(Math.ceil(w / 4), Math.ceil(h / 4)), surface(Math.ceil(w / 4), Math.ceil(h / 4))]
     const {
@@ -425,16 +444,16 @@ export async function renderer(
       inks,
       fronts,
       grids,
+      history,
+      lines,
+      subpixel,
+      dissolve,
     } = preview ? simulation() : live
-    const history = new Map<Block, Surface>()
-    const lines = new Map<Block, { image: Surface; buffer: WaveRows }>()
-    const subpixel = new WeakMap<Block, number>()
+    const retired: Surface[] = []
     const used = new Set<Block>()
-    let previous: Surface | undefined, still: Surface | undefined
+    let previous: Surface | undefined
     let depth: GPUTexture | undefined
     let clouds: Surface | undefined
-    let fade = 1
-    let requested = false
     const fresh = (a: Surface, b?: Surface) =>
       scratch[0] !== a && scratch[0] !== b
         ? scratch[0]
@@ -445,17 +464,30 @@ export async function renderer(
       w,
       h,
       transition() {
-        requested = true
+        // The outgoing scene is about to be replaced. Take ownership of its
+        // final texture, even if it belongs to a Feedback or Scan pass.
+        if (!previous || previous === empty) return
+        const index = scratch.indexOf(previous)
+        if (index >= 0) scratch[index] = surface(w, h)
+        else {
+          for (const [block, image] of history) if (image === previous) history.delete(block)
+        }
+        dissolve.still?.tex.destroy()
+        dissolve.still = previous
+        dissolve.fade = 0
+        previous = undefined
       },
       dispose(resize = false) {
         depth?.destroy()
         clouds?.tex.destroy()
-        if (!resize) for (const e of emitters.values()) e.buffer.destroy()
-        if (!resize) for (const pair of grids.values()) for (const tex of pair) tex.tex.destroy()
-        still?.tex.destroy()
+        for (const s of [...scratch, ...lo]) s.tex.destroy()
+        if (resize) return
+        for (const e of emitters.values()) e.buffer.destroy()
+        for (const pair of grids.values()) for (const tex of pair) tex.tex.destroy()
+        dissolve.still?.tex.destroy()
         for (const { image } of lines.values()) image.tex.destroy()
-        for (const s of [...scratch, ...lo, ...history.values()]) s.tex.destroy()
-        if (!resize) for (const pair of inks.values()) for (const s of pair) s.tex.destroy()
+        for (const s of history.values()) s.tex.destroy()
+        for (const pair of inks.values()) for (const s of pair) s.tex.destroy()
       },
       draw(
         target: GPUCanvasContext,
@@ -476,14 +508,7 @@ export async function renderer(
       ) {
         const timer = probe(sample)
         const encoder = device.createCommandEncoder()
-        // Copy once, before scratch surfaces are recycled. Dissolve only
-        // at presentation, so the new feedback never sees the old scene.
-        if (requested && previous && previous !== empty) {
-          still ??= surface(w, h)
-          encoder.copyTextureToTexture({ texture: previous.tex }, { texture: still.tex }, [w, h])
-          fade = 0
-        } else if (reset) fade = 1
-        requested = false
+        if (reset && dissolve.fade > 0) dissolve.fade = 1
         const unit = Math.min(w, h * 1.45) / 2.9
         let index = 0
         used.clear()
@@ -809,9 +834,11 @@ export async function renderer(
             }
             run(b.id === 7 && b.mode >= 4 ? passage : effect, f, out.view, input, other)
             if (hasHistory(b) && b.id !== 36 && b.id !== 38) {
-              // The previous surface is free after this pass. Swap it into
-              // scratch instead of copying a full picture at each feedback.
-              scratch[scratch.indexOf(out)] = other
+              // Normalized sampling resizes the old trail in this very pass.
+              // Only matching surfaces may rotate back into the scratch pool.
+              const resized = other.tex.width !== w || other.tex.height !== h
+              scratch[scratch.indexOf(out)] = resized ? surface(w, h) : other
+              if (resized) retired.push(other)
               history.set(b, out)
             }
             input = out
@@ -929,7 +956,8 @@ export async function renderer(
               )
             }
             // Keep volume sampling independent of a Retina display's pixel count.
-            const scale = Math.min(1, Math.sqrt(350000 / (w * h)))
+            const budget = max(120000, 350000 * quality * quality)
+            const scale = min(1, Math.sqrt(budget / (w * h)))
             clouds ??= surface(Math.ceil(w * scale), Math.ceil(h * scale))
             f[36] = clouds.tex.width
             f[37] = clouds.tex.height
@@ -978,12 +1006,18 @@ export async function renderer(
         end[452] = w
         end[453] = h
         previous = image
-        fade = Math.min(1, fade + dt / 1.25)
-        end[451] = fade
-        run(present, end, target.getCurrentTexture().createView(), image, fade < 1 ? still : undefined)
+        dissolve.fade = min(1, dissolve.fade + dt / 1.25)
+        if (dissolve.fade === 1 && dissolve.still) {
+          dissolve.still.tex.destroy()
+          dissolve.still = undefined
+        }
+        end[451] = dissolve.fade
+        run(present, end, target.getCurrentTexture().createView(), image, dissolve.still)
         device.queue.writeBuffer(uniform, 0, data, 0, index * frameLength)
         timer?.resolve(encoder)
         device.queue.submit([encoder.finish()])
+        for (const old of retired) old.tex.destroy()
+        retired.length = 0
         void timer?.submitted()
         for (const [b, { image }] of lines)
           if (!used.has(b)) {
@@ -1101,7 +1135,7 @@ export async function renderer(
         main?.dispose(true)
         canvas.width = width
         canvas.height = height
-        main = pool(width, height)
+        main = pool(width, height, false, quality)
       }
       const gain = response * (calm ? 0.45 : 1)
       main.draw(

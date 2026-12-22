@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 const teach = process.argv.includes('--teach')
 const batch = process.argv.includes('--new')
 const parts = process.argv.includes('--parts')
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] })
 try {
   const p = await browser.newPage({ viewport: { width: 1360, height: 920 } })
   const errors = []
@@ -25,8 +25,11 @@ try {
     GPUQueue.prototype.submit = function (...args) {
       const start = performance.now()
       const result = original.apply(this, args)
-      if (window.measuring)
-        this.onSubmittedWorkDone().then(() => window.times.push(performance.now() - start))
+      if (window.measuring) {
+        window.renders.push(start)
+        const samples = window.times
+        this.onSubmittedWorkDone().then(() => samples.push(performance.now() - start))
+      }
       return result
     }
   })
@@ -90,13 +93,14 @@ try {
     const record = await p.evaluate(
       async (duration) => {
         window.times = []
+        window.renders = []
         window.measuring = true
         const ms = []
         const start = performance.now()
-        let last = start
+        let last
         while (performance.now() - start < duration) {
           const t = await new Promise(requestAnimationFrame)
-          ms.push(t - last)
+          if (last !== undefined) ms.push(t - last)
           last = t
         }
         window.measuring = false
@@ -105,18 +109,24 @@ try {
           return [0.5, 0.95].map((f) => Number(samples[Math.floor(f * samples.length)]?.toFixed(2)))
         }
         const c = document.querySelector('#art')
+        const frames = window.renders.slice(1).map((t, i) => t - window.renders[i])
+        const pixels = Math.min(1750000, c.clientWidth * c.clientHeight * devicePixelRatio ** 2)
         return {
           size: c.width + 'x' + c.height,
-          samples: ms.length,
-          cadence: stats(ms),
+          quality: Math.round(100 * Math.sqrt(c.width * c.height / pixels)),
+          samples: window.renders.length,
+          fps: Math.round(window.renders.length * 1000 / (performance.now() - start)),
+          cadence: stats(frames),
+          display: stats(ms),
           queue: stats(window.times),
-          slow: ms.filter((t) => t > 50).length,
+          slow: frames.filter((t) => t > 50).length,
           hidden: document.body.classList.contains('sleep'),
         }
       },
       parts ? 5200 : 2400,
     )
     log.push({ name, ...record })
+    assert(record.samples > 1, name + ' did not render')
     console.log(name, JSON.stringify(record))
   }
   writeFileSync(

@@ -1,4 +1,5 @@
 import './style.css'
+import { paintTiles, presetImage, previewCanvas, queuePreview } from './previews.ts'
 import detailedModel from '../media/detail.txt?raw'
 import encodedModel from '../media/instruments.txt?raw'
 import { Instruments } from './instruments.ts'
@@ -30,7 +31,7 @@ import { Library, original, sceneTitle } from './library.ts'
 import { BeatClock } from './clocks.ts'
 import { Gesture, TapTempo, sample } from './motion.ts'
 import { Editor } from './editor.ts'
-import { frameMeter } from './timing.ts'
+import { FrameBudget, frameMeter } from './timing.ts'
 import { renderer } from './renderer.ts'
 import {
   labelValue,
@@ -58,6 +59,7 @@ const library = new Library(),
   rhythm = new BeatClock()
 const art = get<HTMLCanvasElement>('#art')
 const timing = frameMeter(get('#timing'))
+const budget = new FrameBudget()
 const meter = get<HTMLCanvasElement>('#meter').getContext('2d')!
 const layout = { x: 0, y: 0, unit: 1 }
 const originalScene = structuredClone(studies[0].scene)
@@ -179,7 +181,7 @@ const editor = new Editor({
     dirty = true
   },
   checkpoint,
-  thumb: thumbnail,
+  thumb: queuePreview,
   sendWave: (b) => {
     if (frozen) return notify('Choose Animate to see this effect.')
     gpu?.sendWave(b)
@@ -199,10 +201,7 @@ const clock = () => (sound.active ? sound.time : performance.now() / 1000)
 const cached = (code = encode(scene)) => library.saved.find((x) => x.code === code)
 const sceneIndex = () => original.indexOf(encode(scene))
 function thumbnail(s: Scene) {
-  const c = el('canvas')
-  c.width = 240
-  c.height = 148
-  c.setAttribute('aria-hidden', 'true')
+  const c = previewCanvas()
   gpu?.thumbnail(c, s)
   return c
 }
@@ -264,6 +263,7 @@ function autoBpm() {
   return 122
 }
 function resetPhase() {
+  budget.reset()
   origin = clock()
   rhythm.reset(scene.autoTempo ? autoBpm() : scene.bpm)
   mod.reset()
@@ -277,6 +277,7 @@ function resetPhase() {
   }
 }
 function setScene(s: Scene, undo = false) {
+  retryScene()
   const wasBlank = !scene.layers.length
   scene = structuredClone(s)
   gesture = null
@@ -394,9 +395,7 @@ function accept(s: Scene, start: number) {
   updateInvite()
   if (editing && !target) notify('Shared scene opened in Make · Undo to go back')
 }
-// Only factory thumbnails are immutable. Reuse them across filters and
-// popup openings without keeping user drafts or edited scenes alive.
-const presetThumbnails = new Map<string, HTMLCanvasElement>()
+
 function browse(group: Playlist = selection, page?: number, query = activeSearch) {
   const limit = 16
   const builtIn = group in collections
@@ -445,9 +444,7 @@ function browse(group: Playlist = selection, page?: number, query = activeSearch
     for (const { name, key, code } of visible) {
       const item = box('shelf')
       const tile = button('', () => load(decode(code)!, group, key, text), undefined, 'tile')
-      const preview = (builtIn && presetThumbnails.get(code)) || thumbnail(decode(code)!)
-      if (builtIn && gpu) presetThumbnails.set(code, preview)
-      tile.append(preview, el('span', '', name))
+      tile.append(presetImage(code), el('span', '', name))
       pressed(tile, key === items[index]?.key && code === activeCode)
       item.append(tile)
       if (group === 'My scenes' || group === 'Drafts') {
@@ -742,6 +739,7 @@ async function play(kind: Source, file?: File) {
 }
 function freeze() {
   frozen = !frozen
+  budget.reset()
   timing.show(editing, frozen)
   if (frozen) {
     gesture = null
@@ -908,6 +906,7 @@ function tempo() {
 }
 // Keeping a display on is opt-in, limited to visible Perform sessions.
 let keepAwake = false,
+  energySaver = false,
   screenLock: WakeLockSentinel | undefined,
   lockPending = false
 async function updateScreenLock() {
@@ -941,7 +940,19 @@ function settings() {
     settings()
   })
   pressed(c, calm)
-  const list = box('list', c)
+  const saver = choice(
+    'Energy saver',
+    'Aim for 30 fps in Perform and turn off panel blur',
+    'tempo',
+    () => {
+      energySaver = !energySaver
+      if (watching) budget.reset()
+      document.body.classList.toggle('saving', energySaver)
+      settings()
+    },
+  )
+  pressed(saver, energySaver)
+  const list = box('list', c, saver)
   if (navigator.wakeLock) {
     const awake = choice(
       'Keep screen awake',
@@ -976,8 +987,9 @@ function settings() {
       ' · ' +
       (gpu ? 'WebGPU' : 'Graphics unavailable') +
       ' · ' +
-      Math.round(quality * 100) +
-      '% quality',
+      Math.round(budget.quality * 100) +
+      '% quality' +
+      (budget.fps && !frozen && gpu ? ' · ' + budget.fps + ' fps' : ''),
   )
   panel('Performance', [
     list,
@@ -1006,6 +1018,7 @@ let duration = 30,
   onBeat = false
 let changeBeat = 0
 function mode(make: boolean) {
+  budget.reset()
   if (!make && editing) editor.cancelLink()
   clearEdit()
   pin()
@@ -1276,6 +1289,7 @@ function traverse(offset: number, automatic = false) {
   changeBeat = 0
   driftAt = performance.now()
   if (dissolve && !reduced()) gpu?.transition()
+  if (!automatic) retryScene()
   scene = decode(item.code)!
   gesture = null
   resetPhase()
@@ -1385,6 +1399,7 @@ get('#resume').onclick = () => {
   if (resumeSource) void play(resumeSource)
 }
 document.addEventListener('visibilitychange', () => {
+  budget.reset()
   void updateScreenLock()
   if (document.hidden) {
     parts?.reset()
@@ -1459,38 +1474,6 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.key.startsWith('Arrow') && pointerId === -1) pointer[2] = 0
 })
-let quality = 1,
-  slow = 0,
-  fast = 0,
-  cooldown = 0
-// Relearn the display's cadence in short windows. A steady 30 Hz
-// display should keep full resolution. Missed frames cost quality.
-let baseline = 0,
-  shortest = Infinity,
-  sampling = 0
-function adapt(ms: number) {
-  if (now < cooldown || frozen || document.hidden) return
-  if (ms < 4 || ms > 250) return
-  shortest = Math.min(shortest, ms)
-  if (++sampling >= 30) {
-    baseline = clamp(shortest, 1000 / 60, 1000 / 30)
-    sampling = 0
-    shortest = Infinity
-  }
-  if (!baseline) return
-  slow = ms > baseline * 1.35 ? slow + 1 : Math.max(0, slow - 1)
-  // A stable 30 Hz signal does not prove that a reduced device has spare
-  // capacity. Only increase resolution after sustained full-rate frames.
-  fast = ms < 18 ? fast + 1 : Math.max(0, fast - 6)
-  if (slow > 38 || fast > 510) {
-    const newValue = clamp(quality + (slow > 38 ? -0.16 : 0.08), 0.52, 1)
-    if (quality !== newValue) {
-      quality = newValue
-      cooldown = now + 4500
-    }
-    fast = slow = 0
-  }
-}
 let lastMeter = 0
 function paintMeter() {
   const s = sound.bank.spectrum
@@ -1512,15 +1495,13 @@ function paintMeter() {
   }
 }
 function frame(time: number) {
+  requestAnimationFrame(frame)
+  if (document.hidden || !budget.ready(time, watching && energySaver)) return
   now = time
   const ms = now - last,
     dt = clamp(ms / 1000, 0.001, 0.08)
   last = now
-  if (document.hidden) {
-    requestAnimationFrame(frame)
-    return
-  }
-  adapt(ms)
+  if (now >= retryAt) void launch()
   const raw = sound.levels(now)
   if (test && (frozen || !editing || now >= testEnd)) test = undefined
   if (sound.live && sound.active) {
@@ -1612,50 +1593,116 @@ function frame(time: number) {
       editing ? editor.drivePreview : undefined,
     )
     if (editing && !dialog.open) editor.animate(mod, test, listening ? parts?.averageMs : undefined)
-    gpu.render(
-      displayed,
-      frozen ? 0 : dt,
-      knobs,
-      touch,
-      [ripple, ...olderRipples],
-      reset,
-      sound.bank.spectrum,
-      sound.bank.scope,
-      sound.bank.side,
-      quality,
-      calm,
-      mod.response,
-      editing && !frozen ? timing.frame(now, ms, art, quality) : undefined,
-      listening ? parts : undefined,
-    )
+    if (reset) budget.reset()
+    const measureCost = !dialog.open && !frozen
+    if (measureCost && !reset) budget.observe(ms)
+    const meter = editing && measureCost ? timing.frame(now, ms, art, budget.quality) : undefined
+    try {
+      gpu.render(
+        displayed,
+        frozen ? 0 : dt,
+        knobs,
+        touch,
+        [ripple, ...olderRipples],
+        reset,
+        sound.bank.spectrum,
+        sound.bank.scope,
+        sound.bank.side,
+        budget.quality,
+        calm,
+        mod.response,
+        measureCost ? budget.sample(now, meter) : undefined,
+        listening ? parts : undefined,
+      )
+    } catch (e) {
+      console.error(e)
+      recover('Couldn’t render this scene. Try a simpler preset or fewer effects.')
+      return
+    }
     if (!document.body.dataset.drawn) document.body.dataset.drawn = 'true'
+    if (failures && (stable += dt) >= 60) failures = 0
     reset = dirty = false
   }
-  requestAnimationFrame(frame)
+  if (gpu && dialog.open) {
+    try {
+      paintTiles(gpu.thumbnail)
+    } catch (e) {
+      console.error(e)
+      recover('Couldn’t draw the previews.')
+    }
+  }
 }
-function error(message: string) {
-  get('#error').hidden = false
-  get('#error').textContent = message
+// A device may vanish while a tablet is locked. Only retry from a visible
+// frame, and stop a repeatedly failing scene without discarding the editor.
+let retryAt = Infinity,
+  failures = 0,
+  stable = 0
+function recover(message: string, memory = false) {
+  const old = gpu
+  gpu = undefined
+  old?.destroy()
+  if (memory) budget.lowMemory()
+  else {
+    budget.reset()
+    if (failures) budget.quality = 0.52
+  }
+  stable = 0
+  if (++failures <= 2) {
+    retryAt = performance.now() + (failures === 1 ? 300 : 1500)
+    return
+  }
+  graphicsError(message, true)
 }
-let losses = 0
+function retryScene() {
+  // Only an explicit choice can rearm a stopped device. An Auto loop or
+  // repeated background events must never keep relaunching a bad scene.
+  if (!gpu && failures > 2) {
+    failures = 2
+    retryAt = 0
+    get('#error').hidden = true
+  }
+}
+function graphicsError(message: string, retry = false) {
+  const box = get('#error')
+  box.hidden = false
+  box.textContent = message
+  if (retry)
+    box.append(
+      button('Retry graphics', () => {
+        failures = 0
+        box.hidden = true
+        retryAt = 0
+      }, 'reset'),
+    )
+}
 async function launch() {
+  retryAt = Infinity
   try {
-    const r = await renderer(art, error)
+    let owner: typeof gpu
+    const r = await renderer(art, (message, memory) => {
+      if (!owner || gpu !== owner) return
+      if (memory) recover(message, true)
+      else graphicsError(message)
+    })
+    owner = r
     gpu = r
+    get('#error').hidden = true
+    get('#error').replaceChildren()
+
     reset = true
     dirty = true
-    changed(false, !!incoming)
+    if (!document.body.dataset.ready) changed(false, !!incoming)
     r.lost.then(() => {
       if (gpu !== r) return
-      gpu = undefined
-      if (++losses > 1) error('Graphics stopped. Save a code and reload to retry.')
-      else void launch()
+      recover('Graphics stopped. Your scene is still here.')
     })
     document.body.dataset.ready = 'true'
     if (editing) editor.draw()
   } catch (e) {
     console.error(e)
-    error(e instanceof Error ? e.message : 'WebGPU is unavailable.')
+    const message = e instanceof Error ? e.message : 'WebGPU is unavailable.'
+    if (failures || document.hidden) recover(message)
+    else graphicsError(message, !!navigator.gpu)
   }
 }
 mode(!scene.layers.length && !incoming)
