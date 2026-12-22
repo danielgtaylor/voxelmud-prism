@@ -2458,13 +2458,14 @@ export const lessons = [
     tip: 'Feedback keeps old petals. Lower Decay to shorten the trail, then raise it to paint with light.',
   },
 ]
-// Keep the clap-to-launch scene as the introduction.
+// The first preset also opens on a fresh launch.
 export const studies = [
+  originals[0], // Hyperbloom
   afterHours[0],
   ...premieres,
   ...lessons,
   ...offbeat,
   ...ripples,
   ...afterHours.slice(1),
-  ...originals,
+  ...originals.slice(1),
 ]

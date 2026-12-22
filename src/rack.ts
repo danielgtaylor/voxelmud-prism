@@ -811,16 +811,14 @@ export function invitation(text: string, now = Date.now()) {
     return null
   }
   const [code, ...options] = str.split('!')
-  // Invitations can suggest the second built-in track. They never carry
-  // file names, music URLs or instructions to start playback.
-  const concert = options[0] === 'f'
-  if (concert) options.shift()
+  // Keep the scene and countdown from v0.19.0 links, ignoring their song hint.
+  if (options[0] === 'f') options.shift()
   const [stamp, ...rest] = options
   if (rest.length || (stamp !== undefined && !/^\d{13}$/.test(stamp))) return null
   const scene = decode(code)
   if (!scene) return null
   const start = Number(stamp) || 0
-  return { scene, concert, start: start > now - 600000 && start <= now + 600000 ? start : 0 }
+  return { scene, start: start > now - 600000 && start <= now + 600000 ? start : 0 }
 }
 
 export function removeLFO(s: Scene, i: number) {

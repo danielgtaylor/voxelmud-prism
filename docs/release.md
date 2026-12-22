@@ -1,6 +1,8 @@
-[**Play Prism on the web**](https://prism.voxelmud.com/) · [Getting started](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.0/docs/guide.md) · [Tool guide](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.0/docs/tools.md)
+[**Play Prism on the web**](https://prism.voxelmud.com/) · [Getting started](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.1/docs/guide.md) · [Tool guide](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.1/docs/tools.md)
 
-This first public release includes 70 editable scenes, two songs from Rift, and an editor with 52 visual sources and 36 stackable effects. Try **First Light** with **Prism weather**, then switch to **Make** and see which sounds move the clouds.
+**Hyperbloom** opens on first launch and leads the preset list. Your drafts and shared scenes still open as before.
+
+**Sunroof** is now the only built-in song. Removing First Light makes the standalone player about 1 MB smaller. Older invitations still open the same scene and keep their countdown.
 
 - **Prism-Mac.zip** contains the app for Apple silicon and macOS 15+ with WebGPU-capable WebKit. It is ad hoc signed and unnotarized. macOS may block it on first launch. Mac audio capture is experimental.
 - **Prism.html** is the standalone desktop player. Download it and open it in a WebGPU-capable browser.

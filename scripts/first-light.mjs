@@ -1,5 +1,5 @@
-// Optional render from the neighboring Rift checkout. The shipping
-// player uses only the final, compressed stereo mix.
+// Render the preview soundtrack from the neighboring Rift checkout.
+// Only the launcher reel and analysis tools use this track.
 import { preset, presets } from '../../synth2/src/model.ts'
 import { renderLoop } from '../../synth2/src/export.ts'
 import { mkdirSync, writeFileSync } from 'node:fs'

@@ -24,14 +24,12 @@ try {
   const url = pathToFileURL(resolve('build/Prism.html')).href
   await p.goto(url)
   await p.waitForSelector('body[data-drawn] #play')
+  assert.equal(await p.textContent('#title'), 'Hyperbloom')
   await shot('First')
   await click('#play')
   await p.waitForSelector('#play[aria-label="Stop Sunroof"]')
   assert.equal(await p.textContent('#drift'), 'Pinned')
-  // Load the original tunnel study for the two-link and swipe checks.
   const tunnel = studies.find((s) => s.name === 'Hyperbloom')
-  await click('#scenes')
-  await click('.library .tile:has-text("Hyperbloom")')
   await click('#drift')
   assert.equal(await p.textContent('#drift'), 'Auto')
   await click('#make')

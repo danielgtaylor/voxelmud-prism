@@ -47,7 +47,7 @@ Watercolor has five brush inputs in palette order. They start linked to instrume
 | **Lanterns** | Brushes | Floating lights each follow a band of sound. Try linking Count to Swell. | Size 48 · Speed 23 · Count 49 · Spread 62 · Drift 44 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 78 · Scatter 43 | 6 · Quicksilver |
 | **Petals** | Brushes | A spray of petals blooms with the spectrum. Spread opens the flower. | Size 48 · Speed 23 · Count 49 · Spread 62 · Drift 44 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 78 · Scatter 43 | 2 · Night garden |
 | **Sparks** | Brushes | Scatter bright marks across the frame. Try Feed and Decay on Feedback for tails. | Size 48 · Speed 23 · Count 49 · Spread 62 · Drift 44 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 78 · Scatter 43 | 3 · Love letter |
-| **Weave** | Threads | Crossing strands braid bands of sound. Link Twist to a drum. | Size 49 · Speed 32 · Count 44 · Width 32 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 72 · Spread 48 | 3 · Slip gates |
+| **Weave** | Threads | Crossing strands braid bands of sound. Link Twist to a drum. | Size 49 · Speed 32 · Count 44 · Width 32 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 72 · Spread 48 | 3 · Hyperbloom |
 | **Streamers** | Threads | A fleet of curved threads trails through space. Spread separates their paths. | Size 49 · Speed 32 · Count 44 · Width 32 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 72 · Spread 48 | 1 · Starling |
 | **Fountain** | Threads | Frequency bands throw long arcs into the air. Try bass on Spread. | Size 49 · Speed 32 · Count 44 · Width 32 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 72 · Spread 48 | 1 · Firebirds |
 | **Fireworks** | Particles | Hits burst into shells of sparks. Set Stream to zero for bursts alone. | Size 52 · Speed 48 · Stream 34 · Life 47 · Curl 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Burst 72 · Gravity 55 | 5 · Sky parade |
@@ -64,7 +64,7 @@ Particles have a motion selector, a mark selector (Streaks, Bubbles, Stars or Fo
 | **Line** | Traces | Trace the sound across the screen. Choose a single instrument under Draw from. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 4 · Light harp |
 | **Circle** | Traces | Wrap the wave or spectrum around a ring. Raise Gain to grow spikes. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 3 · Oil slick |
 | **Ribbon** | Traces | A glowing strip thickens around the wave. Try vocals as the input. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 4 · Pearl dive |
-| **Dots** | Traces | Sample the wave as a row of lights. Turn up Width for taller dots. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 3 · Laser tag |
+| **Dots** | Traces | Sample the wave as a row of lights. Turn up Width for taller dots. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 3 · Hyperbloom |
 | **Bars** | Traces | Columns grow from the baseline. Try the bass spectrum or a drum waveform. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 3 · Flashbulb |
 | **Fill** | Traces | Fill the area from the baseline to the trace. Try using the result as a Mask layer. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 2 · Cathedral |
 | **Spiral** | Traces | Wind the signal around a moving spiral. Try a small Repeat and a strong Gain. | Size 50 · Speed 45 · Width 54 · Gain 40 · Repeat 0 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Range 100 · Smooth 15 | 2 · Candy coil |
@@ -102,7 +102,7 @@ Every fresh effect gets one starter link. A positive depth increases its setting
 | **Transform** | — | Move, turn or zoom the picture. Try a slow LFO on X. | Zoom 62 · Angle 55 · X 50 · Y 50 | Bounce → Zoom +10 | 6 · Light harp |
 | **Kaleidoscope** | — | Fold the picture into a rosette. Move Center Y to shift the folds. | Folds 35 · Angle 50 · Spin 54 · Center X 50 · Center Y 50 | Swell → Angle +9 | 8 · Ghost garden |
 | **Tile** | Reflect, Repeat | Repeat a grid of copies. Reflect makes neighboring edges meet. | Columns 28 · Rows 25 · Offset 5 | Bounce → Offset +20 | 5 · Flashbulb |
-| **Tunnel** | Tube, Coil, Hall, Dive, Bends, Vault | Wrap the picture around a passage. Try Bends to turn corners or Vault for ribs. | Depth 44 · Speed 42 · Twist 55 · Center X 50 · Center Y 50 · Wraps 18 · Bend 16 · Wander 0 · Roll 50 | Bounce → Speed +55 | 10 · Star drive |
+| **Tunnel** | Tube, Coil, Hall, Dive, Bends, Vault | Wrap the picture around a passage. Try Bends to turn corners or Vault for ribs. | Depth 44 · Speed 42 · Twist 55 · Center X 50 · Center Y 50 · Wraps 18 · Bend 16 · Wander 0 · Roll 50 | Bounce → Speed +55 | 10 · Hyperbloom |
 | **Mirror** | Left, Right, Both | Reflect a side of the picture. Offset moves the seam and Both folds two axes. | Angle 50 · Offset 50 | Swell → Offset +13 | 9 · Foxfire |
 | **Echo** | Screen, Difference, Lighten, Mix | Overlay a turned copy of this same frame. Try Difference to keep only the mismatches. | Zoom 67 · Angle 54 · Spin 51 · Mirror 80 · Center X 50 · Center Y 50 · Mix 62 | Bounce → Zoom +23 | 5 · Time loom |
 | **Infinity** | Round, Square, Diamond | Nest shrinking copies around a point. Speed at 50% holds the zoom. | Scale 52 · Speed 62 · Turn 54 · Spiral 20 · Center X 50 · Center Y 50 · Depth 68 · Mix 95 | Bounce → Speed +35 | 5 · Candy coil |
@@ -124,7 +124,7 @@ Every fresh effect gets one starter link. A positive depth increases its setting
 
 | Effect | Modes | What to try | Controls and defaults | Starter link | Presets · example |
 |---|---|---|---|---|---|
-| **Feedback** | Lighten, Mix, Add, Flow | Bring back the last frame. Decay sets trail length and Flow curls the trails around edges. | Decay 76 · Zoom 67 · Spin 58 · Curl 12 · Feed 65 · Pan X 50 · Pan Y 50 · Grow 0 · Scale 40 | Bounce → Zoom +18 | 34 · Sky parade |
+| **Feedback** | Lighten, Mix, Add, Flow | Bring back the last frame. Decay sets trail length and Flow curls the trails around edges. | Decay 76 · Zoom 67 · Spin 58 · Curl 12 · Feed 65 · Pan X 50 · Pan Y 50 · Grow 0 · Scale 40 | Bounce → Zoom +18 | 34 · Hyperbloom |
 | **Scan** | Rows, Columns, Rings | Carry a thin strip of the image through time. Slice chooses which strip to remember. | Speed 38 · Slice 50 · Bend 12 · Drift 50 · Live 35 | Bounce → Speed +58 | 5 · Time loom |
 | **Culture** | Coral, Spots, Maze | Bright marks seed a living pattern. Try a thin line on a dark background. | Seed 55 · Speed 68 · Twist 28 · Hue 24 · Glow 54 · Mix 82 | Bounce → Seed +42 | 4 · Night garden |
 | **Water** | Clear, Silver, Oil | Run a pool over the image. Splash drops a pebble and Wake follows changes underneath. | Splash 0 · Speed 71 · Damping 30 · Bend 64 · Shine 64 · Mix 86 · X 50 · Y 50 · Width 43 · Wake 47 | Bounce → Splash +100 | 3 · Quicksilver |
@@ -146,11 +146,11 @@ Every fresh effect gets one starter link. A positive depth increases its setting
 
 | Effect | Modes | What to try | Controls and defaults | Starter link | Presets · example |
 |---|---|---|---|---|---|
-| **Bloom** | — | Spread soft light from bright marks. Threshold chooses what glows. | Amount 47 · Radius 43 · Threshold 15 | Bounce → Amount +27 | 61 · Sky parade |
-| **RGB split** | — | Separate red and blue fringes. Use Radial to pull them away from the center. | Amount 33 · Angle 56 · Radial 53 | Tick → Amount +22 | 13 · Breakaway |
+| **Bloom** | — | Spread soft light from bright marks. Threshold chooses what glows. | Amount 47 · Radius 43 · Threshold 15 | Bounce → Amount +27 | 61 · Hyperbloom |
+| **RGB split** | — | Separate red and blue fringes. Use Radial to pull them away from the center. | Amount 33 · Angle 56 · Radial 53 | Tick → Amount +22 | 13 · Hyperbloom |
 | **Blur** | — | Soften fine marks and edges. Put it before Feedback for soft trails. | Radius 42 · Mix 66 | Swell → Radius +26 | 8 · Blue marble |
-| **Vignette** | — | Darken the outer corners to draw attention inward. Radius changes the opening. | Amount 56 · Radius 50 | Level → Radius +36 | 53 · Sky parade |
-| **Rays** | — | Stretch light outward from a point. Move Center X and Y to aim the rays. | Amount 50 · Reach 43 · Center X 50 · Center Y 50 | Bounce → Reach +28 | 17 · Sky parade |
+| **Vignette** | — | Darken the outer corners to draw attention inward. Radius changes the opening. | Amount 56 · Radius 50 | Level → Radius +36 | 53 · Hyperbloom |
+| **Rays** | — | Stretch light outward from a point. Move Center X and Y to aim the rays. | Amount 50 · Reach 43 · Center X 50 · Center Y 50 | Bounce → Reach +28 | 17 · Hyperbloom |
 | **Smear** | — | Drag streaks along one direction. Angle steers the motion blur. | Length 42 · Angle 50 · Mix 65 | Snap → Length +34 | 7 · Long shadows |
 | **Relief** | — | Light the slopes of the picture like an engraving. Angle moves the lamp. | Depth 58 · Scale 37 · Angle 62 · Mix 74 | Bounce → Depth +35 | 2 · Flashbulb |
 | **Edge light** | Neon, Halo, Etch | Neon traces both sides of a line. Halo lights the outside and Etch keeps the bright side. | Gain 55 · Width 36 · Tint 42 · Mix 75 · Coarse 31 | Bounce → Gain +32 | 11 · Star struck |

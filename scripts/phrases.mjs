@@ -1,4 +1,4 @@
-// Inspect the long controls on the very same audio carried by the player.
+// Inspect the long controls on the built-in loop and launcher soundtrack.
 import { FeatureBank } from '../src/features.ts'
 import { execFileSync } from 'node:child_process'
 import { HitGate } from '../src/clocks.ts'

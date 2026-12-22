@@ -1,8 +1,7 @@
 import workletSource from 'virtual:worklet'
-import firstLight from '../media/first-light.mp3?inline'
 import song from '../media/sunroof.wav?inline'
 import { FeatureBank } from './features.ts'
-export type Source = 'demo' | 'concert' | 'mac' | 'mic' | 'file' | 'tab'
+export type Source = 'demo' | 'mac' | 'mic' | 'file' | 'tab'
 type Bridge = { postMessage: (message: string) => Promise<boolean> }
 const handlers = (window as { webkit?: { messageHandlers?: { prismAudio?: Bridge; prismShare?: Bridge } } })
   .webkit?.messageHandlers
@@ -12,7 +11,6 @@ export const tabInput =
   !native && !!navigator.mediaDevices?.getDisplayMedia && /Chrom(e|ium)\//.test(navigator.userAgent)
 export const labels: Record<Source, string> = {
   demo: 'Sunroof',
-  concert: 'First Light',
   mac: 'Mac audio',
   mic: 'Room mic',
   file: 'Local song',
@@ -28,7 +26,6 @@ export class Sound {
   private file?: File
   private media?: HTMLAudioElement
   private buffer?: AudioBuffer
-  private buffered?: Source
   private serial = 0
   private start = 0
   private last = 0
@@ -145,7 +142,7 @@ export class Sound {
     })
   }
   get builtIn() {
-    return this.kind === 'demo' || this.kind === 'concert'
+    return this.kind === 'demo'
   }
   get live() {
     return this.kind === 'mic' || this.kind === 'mac' || this.kind === 'tab'
@@ -288,14 +285,8 @@ export class Sound {
             this.input.connect(a)
             await el.play()
           } else {
-            const buffer =
-              this.buffered === kind && this.buffer
-                ? this.buffer
-                : await ctx.decodeAudioData(
-                    await (await fetch(kind === 'concert' ? firstLight : song)).arrayBuffer(),
-                  )
+            const buffer = this.buffer ?? (await ctx.decodeAudioData(await (await fetch(song)).arrayBuffer()))
             if (id !== this.serial) return
-            this.buffered = kind
             this.buffer = buffer
             const p = (this.input = ctx.createBufferSource())
             p.loop = true

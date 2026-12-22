@@ -133,8 +133,6 @@ function launchCode() {
 }
 const initial = launchCode()
 const incoming = invitation(initial)
-let inviteConcert = incoming?.concert ?? false
-if (inviteConcert) sound.kind = 'concert'
 let scene = incoming?.scene ?? (latest && decode(latest.code)) ?? originalScene
 let selectedKey = encode(scene)
 let target = incoming?.start ?? 0,
@@ -385,11 +383,9 @@ window.addEventListener('hashchange', () => {
   }
   consumeLink()
 
-  accept(parsed.scene, parsed.start, parsed.concert)
+  accept(parsed.scene, parsed.start)
 })
-function accept(s: Scene, start: number, concert: boolean) {
-  inviteConcert = concert
-  if (!sound.pending && !sound.active && sound.builtIn) sound.kind = concert ? 'concert' : 'demo'
+function accept(s: Scene, start: number) {
   target = start
   sharedClock = 0
   load(s)
@@ -559,12 +555,11 @@ get('#share').onclick = () =>
     accept,
     thumbnail,
     get('#title').textContent!,
-    sound.kind === 'concert',
   )
 get('#accept').onclick = () => {
   openInvite = false
   updateInvite()
-  void play(inviteConcert ? 'concert' : 'demo')
+  void play('demo')
 }
 get('#dismiss').onclick = () => {
   openInvite = false
@@ -596,7 +591,6 @@ function updateInvite() {
   if (target || openInvite) document.body.classList.remove('sleep')
   if (!target && distance <= 0 && sharedClock) wake()
   get('#accept').hidden = !!target
-  if (openInvite) get('#accept').textContent = inviteConcert ? 'Play First Light' : 'Play demo'
 }
 function audioPanel() {
   const l = box('list')
@@ -622,7 +616,6 @@ function audioPanel() {
       'mac',
     )
   source('Sunroof', 'Built-in Rift loop · 122 BPM', 'music', 'demo')
-  source('First Light', 'Rift remix · listen for the break at 16 seconds', 'music', 'concert')
   source('Open a song', 'Play a local audio file on repeat', 'file', 'file')
   if (tabInput)
     source(
@@ -1383,9 +1376,7 @@ function pauseInput() {
   resumeSource = sound.kind
   sound.stop()
   get('#resume').textContent =
-    (resumeSource === 'demo' || resumeSource === 'concert' || resumeSource === 'file'
-      ? 'Restart '
-      : 'Resume ') + labels[resumeSource]
+    (resumeSource === 'demo' || resumeSource === 'file' ? 'Restart ' : 'Resume ') + labels[resumeSource]
   get('#resume').hidden = false
   wake()
 }

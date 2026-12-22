@@ -166,9 +166,11 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       """
       for(let i=0;i<100&&!document.body.dataset.ready&&document.querySelector('#error').hidden;i++) await new Promise(r=>setTimeout(r,80))
       if(!document.body.dataset.ready) throw Error(document.querySelector('#error').textContent || 'No renderer')
+      if (document.querySelector('#title').textContent !== 'Hyperbloom') throw Error('Wrong opening scene')
       document.querySelector('#source').click()
       const ui = document.querySelector('#sheet').textContent
       if (!ui.includes('Mac audio')) throw Error('No system input option')
+      if (!ui.includes('Sunroof') || ui.includes('First Light')) throw Error('Unexpected demo choices')
       document.querySelector('#close').click()
       document.querySelector('#make').click()
       document.querySelector('.addFx').click()

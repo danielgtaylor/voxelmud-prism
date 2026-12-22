@@ -8,8 +8,8 @@ Prism turns music into moving pictures. Clap to launch fireworks, sing to stir w
 
 ## Try it
 
-1. Press **Play** to hear Sunroof, or open the sound menu beside it to choose **Room mic**, a local song, or First Light. Ask the people around you before using the mic.
-2. Tap the preset name or press **B**. Try **Hyperbloom**, **Copper maze** or **Wet paint**. Choose **Perform** and let the controls fade. Double-tap the picture for fullscreen where supported.
+1. Prism opens on **Hyperbloom** the first time. Press **Play** to fly through the arches to **Sunroof**, or open the sound menu beside it to choose **Room mic** or a local song. Ask the people around you before using the mic.
+2. Tap the preset name or press **B**. Try **Sky parade**, **Copper maze** or **Wet paint**. Choose **Perform** and let the controls fade. Double-tap the picture for fullscreen where supported.
 3. Choose **Make** to see the layers. Try **Audio → Bounce**, drag it onto a slider, then drag the colored name sideways to change how far the beat moves it. Choose **Learn** in the preset picker for three guided experiments.
 4. **Share → Copy link** puts the scene in the address. Friends can play or remix it without an account. Audio stays on your device. For a listening party, cue the same song separately and choose **Start together in 2 min**.
 
@@ -17,7 +17,7 @@ Prism turns music into moving pictures. Clap to launch fireworks, sing to stir w
 
 ## Where it runs
 
-Use a WebGPU-capable browser over HTTPS. On iPad, open Prism in Safari and optionally choose **Add to Home Screen**. The player can reload offline once cached. The standalone [Prism.html](https://github.com/danielgtaylor/voxelmud-prism/releases/latest/download/Prism.html) includes both songs and runs locally in a compatible desktop browser.
+Use a WebGPU-capable browser over HTTPS. On iPad, open Prism in Safari and optionally choose **Add to Home Screen**. The player can reload offline once cached. The standalone [Prism.html](https://github.com/danielgtaylor/voxelmud-prism/releases/latest/download/Prism.html) includes Sunroof and runs locally in a compatible desktop browser.
 
 The Mac download requires Apple silicon, macOS 15 or later and WebGPU-capable WebKit. It is signed ad hoc and has no Apple notarization. macOS may block the first launch. The experimental **Mac audio** input can pick up other apps, including calls and alerts. iPad supports the mic and local files. Instrument detection runs locally and can confuse overlapping sounds.
 
@@ -40,4 +40,4 @@ npm run dev
 
 ## Credits
 
-Daniel G. Taylor’s [Rift](media/rift-license.txt) provides Sunroof and the 20-bar arrangement of First Light. The player embeds the notices for Rift, [Space Grotesk](media/space-grotesk-license.txt), Lucide and the [instrument models and training sources](media/instruments-credit.txt).
+Daniel G. Taylor’s [Rift](media/rift-license.txt) provides Sunroof for the player and the First Light soundtrack for the seven-scene preview. The player embeds the notices for Rift, [Space Grotesk](media/space-grotesk-license.txt), Lucide and the [instrument models and training sources](media/instruments-credit.txt).

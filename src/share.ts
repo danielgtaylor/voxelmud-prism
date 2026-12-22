@@ -3,7 +3,7 @@ import { encode, invitation, type Scene } from './rack.ts'
 import { sceneTitle } from './library.ts'
 import { shareFile } from './audio.ts'
 
-type Accept = (s: Scene, start: number, concert: boolean) => void
+type Accept = (s: Scene, start: number) => void
 type Thumb = (s: Scene) => HTMLCanvasElement
 
 function summary(s: Scene, thumbnail: Thumb, name = sceneTitle(s)) {
@@ -48,7 +48,7 @@ export function openCode(accept: Accept, thumbnail: Thumb) {
       const result = invitation(field.value)
       if (result) {
         dialog.close()
-        accept(result.scene, result.start, result.concert)
+        accept(result.scene, result.start)
       } else check()
     },
     'play',
@@ -94,9 +94,8 @@ export function share(
   accept: Accept,
   thumbnail: Thumb,
   title: string,
-  concert: boolean,
 ) {
-  const code = encode(s) + (concert ? '!f' : '')
+  const code = encode(s)
   let stamp = existing > Date.now() ? existing : 0
   let asLink = !!player
   const entry = el('textarea')
@@ -110,7 +109,7 @@ export function share(
 
   const save = choice(
     'Save playable page',
-    'Open on a Mac or PC with WebGPU. Includes the player and both Rift songs.',
+    'Open on a Mac or PC with WebGPU. Includes the player and Sunroof.',
     'download',
     async () => {
       try {
@@ -290,8 +289,7 @@ export function share(
         'small',
         '',
         (s.loop ? 'The gesture plays in Make. ' : '') +
-          (concert ? 'Suggests First Light for playback. ' : 'Includes settings and tempo. ') +
-          'Music and mic audio stay here.',
+          'Includes settings and tempo. Music and mic audio stay here.',
       ),
       tabs,
       setup,

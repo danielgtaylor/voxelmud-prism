@@ -38,7 +38,7 @@ for (const name of [
   ...lessons.map(({ name }) => name),
   ...premieres.map(({ name }) => name),
 ]) {
-  const code = encode(studies.find((t) => t.name === name).scene) + (name === 'Storm eye' ? '!f' : '')
+  const code = encode(studies.find((t) => t.name === name).scene)
   const filename = name.replaceAll(' ', '-')
   write('build/' + filename + '.txt', code)
   write(

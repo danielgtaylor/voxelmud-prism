@@ -106,8 +106,8 @@ test('maximum stack fits an invite and rejects malformed or over-budget edits', 
   }
   const code = encode(scene)
   const when = Date.now() + 5000
-  assert.deepEqual(invitation('#' + code + '!' + when), { scene, start: when, concert: false })
-  assert.deepEqual(invitation('#' + code + '!f!' + when), { scene, start: when, concert: true })
+  assert.deepEqual(invitation('#' + code + '!' + when), { scene, start: when })
+  assert.deepEqual(invitation('#' + code + '!f!' + when), { scene, start: when })
   assert.equal(invitation(code + '!f!f'), null)
   assert.equal(invitation(code + '!mic'), null)
   for (const bad of [
