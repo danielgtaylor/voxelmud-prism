@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism · Stem lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090911;color:#faf8ff;font:15px/1.45 system-ui;color-scheme:dark}
+main{width:min(930px,100%);margin:auto;padding:clamp(16px,4vw,42px)}
+header,.flex,.modes,.source,#transport,.strip{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;flex-wrap:wrap}strong{letter-spacing:.14em;font-size:13px;color:#c6fa7d}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.04em;line-height:1.1;margin:.6em 0 .3em}
+p,small{color:#c4c2d4;margin:6px 0 18px}b{font-size:16px}
+button,.load{font:600 14px system-ui;border:1px solid #3c3c4b;border-radius:12px;padding:11px 14px;color:#f4f3ff;background:#1c1c29;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:hover,.load:hover{border-color:#f3f0ff}
+button:disabled{opacity:.5;cursor:wait}
+#play,button[aria-pressed=true],.load{background:#c6fa7d;color:#10111c;border-color:transparent}
+.load:focus-within{outline:2px solid white}.load input{position:absolute;opacity:0;width:1px}
+#transport{margin:12px 0 10px}#transport b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#play{min-width:85px}#time,#offset{font-variant-numeric:tabular-nums;font-size:14px}
+.modes{gap:5px;padding:4px;background:#11111b;border-radius:14px}
+.modes button{flex:1;border:0}#status{font-size:14px;min-height:22px;margin:6px 0}
+#tracks{position:relative;margin:15px 0 20px;display:grid;gap:6px}
+.strip{width:100%;padding:5px 11px;background:#181823;min-height:60px;text-align:left;color:var(--ink);border-color:transparent}
+.strip[aria-pressed=true]{color:var(--ink);border-color:var(--ink);background:color-mix(in srgb,var(--ink) 11%,#10101a)}
+.strip span{width:68px;flex-shrink:0}
+canvas{width:0;flex:1;height:48px}
+#head{pointer-events:none;position:absolute;top:0;height:100%;background:white;width:2px;box-shadow:0 0 10px #fff7}
+input{accent-color:#c6fa7d}#scrub{width:100%;margin-bottom:8px}
+#position{flex:1;min-width:80px} .flex{font-size:13px;flex-wrap:wrap}
+summary{cursor:pointer;color:#eae7f3;margin:10px 0}
+#caption{min-height:42px;font-size:14px} #note{color:#ffb792}
+@media(max-width:510px){.modes button,.load,button{padding:8px}header strong{width:100%}#transport{gap:6px}.strip span{width:55px}#time{font-size:12px}}
+.strip[hidden]{display:none}</style>
+<main>
+<header><strong>PRISM &nbsp; / &nbsp; STEM LAB</strong><div class="source"><button id="demo">Try Sunroof</button><label class="load">Open a song<input type="file" id="file" accept="audio/*"></label></div></header>
+<h1>Hear what moves the picture.</h1>
+<p>Tap a row to hear one part. Switch models while it plays to compare the same moment. Sunroof has no singer or guitar. Try your own song to hear those parts. Your audio stays on this device.</p>
+<div class="modes" role="group" aria-label="Separation model"><button>DSP</button><button>Quick</button><button>Detail</button></div>
+<p id="status" role="status">Preparing Sunroof…</p>
+<div id="transport"><button id="play" disabled>Play</button><b id="title">Sunroof</b><span id="time"></span></div>
+<input type="range" id="scrub" aria-label="Loop playback position" min="0" max="1" step="0.001" value="0">
+<div id="tracks"><div id="head"></div></div>
+<label class="flex">Loop starts at <span id="offset">0:00</span><input id="position" type="range" aria-label="Start of excerpt" min="0" max="0" step=".5" value="0"></label>
+<p id="caption"></p>
+<details><summary>What am I hearing?</summary><p>Each model receives a rolling mono mix. DSP guesses from percussion and harmonics. Quick and Detail use learned frequency masks. The lab precomputes up to 12 seconds for instant switching, using Prism’s streaming analysis and continuous waveform reconstruction. The times above include masks and reconstruction for all output tracks, excluding the shared FFT and display. The visualizer can skip reconstruction entirely when drawing a spectrum.</p><p>These are rough estimates. Listen for other instruments bleeding through, especially on guitar. Sunroof is a synth loop with drums and bass. There is no singer or guitarist on it.</p></details>
+<details><summary>Music and model credits</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit">CREDITS</pre></details>
+</main>
+<script>/*BUNDLE*/</script>
+</html>

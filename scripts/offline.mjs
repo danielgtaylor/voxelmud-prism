@@ -1,0 +1,150 @@
+// Test the installed site over loopback and a second, completely offline page.
+import { chromium } from 'playwright-core'
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import { encode } from '../src/rack.ts'
+import { studies } from '../src/presets.ts'
+const root = '/music/prism/'
+const types = {
+  'index.html': 'text/html; charset=utf-8',
+  'manifest.webmanifest': 'application/manifest+json',
+  'prism.png': 'image/png',
+  'offline.js': 'application/javascript',
+}
+const server = createServer((req, res) => {
+  const path = req.url === root ? 'index.html' : req.url.slice(root.length)
+  if (!req.url.startsWith(root) || !Object.hasOwn(types, path)) {
+    res.writeHead(404).end()
+    return
+  }
+  res.setHeader('Content-Type', types[path])
+  res.end(readFileSync('build/web/' + path))
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const url = 'http://127.0.0.1:' + server.address().port + root
+  const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 834, height: 1194 } })
+  const page = await ctx.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const code = encode(studies.find((s) => s.name === 'Paper dolls').scene)
+  page.setDefaultTimeout(8000)
+  await page.goto(url + '#' + code)
+  await page.waitForSelector('body[data-drawn] #invite')
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+  assert.equal(page.url(), url)
+  await page.tap('#dismiss')
+  await page.tap('#make')
+  await page.tap('[aria-label="Move Mirror up"]')
+  await page.tap('#share')
+  const changed = await page.inputValue('textarea')
+  assert(changed.startsWith('https://prism.voxelmud.com/#m6~'))
+  assert.notEqual(changed.split('#')[1], code)
+  await page.tap('#close')
+  await page.tap('#perform')
+  await page.waitForSelector('.watching:not(.sleep) #dock')
+  await page.touchscreen.tap(120, 145)
+  await page.waitForSelector('.sleep #art')
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false)
+  await page.touchscreen.tap(200, 245)
+  await page.waitForSelector('#dock')
+  await page.tap('#scenes')
+  await page.tap('.library .shelf:nth-child(2) .tile')
+  await page.waitForTimeout(300)
+  await ctx.setOffline(true)
+  await page.reload()
+  await page.waitForSelector('body[data-drawn] #play')
+  assert.equal(await page.textContent('#title'), studies[1].name)
+  await page.tap('#scenes')
+  await page.tap('.tabs button:has-text("Drafts")')
+  await page.tap('.library .shelf:nth-child(2) button')
+  await page.tap('#share')
+  assert.equal(await page.inputValue('textarea'), changed)
+  await page.tap('#close')
+  await page.tap('#source')
+  await page.tap('#tempo')
+  await page.tap('button:has-text("Half")')
+  await page.tap('#close')
+  await page.keyboard.press('Control+z')
+  await page.tap('#share')
+  assert.equal(await page.inputValue('textarea'), changed)
+  await page.tap('#close')
+  await page.tap('#make')
+  await page.focus('[aria-label="Bypass Mirror"]')
+  await page.keyboard.press('Enter')
+  assert.equal(
+    await page.evaluate(() => document.activeElement.getAttribute('aria-label')),
+    'Enable Mirror',
+  )
+  await page.keyboard.press('Enter')
+  await page.tap('#perform')
+  await page.waitForSelector('.watching:not(.sleep) #dock')
+  await page.touchscreen.tap(120, 145)
+  await page.waitForSelector('.sleep #art')
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false)
+  await page.touchscreen.tap(200, 245)
+  await page.waitForSelector('#dock')
+  await page.tap('#play')
+  await page.waitForSelector('#play[aria-label="Stop Sunroof"]')
+  await page.tap('#play')
+  await page.goto(url + '#' + code + '!' + (Date.now() + 2200))
+  await page.waitForSelector('#invite')
+  await page.waitForSelector('#invite', { state: 'hidden', timeout: 4500 })
+  await page.waitForSelector('#notice:has-text("Go!")')
+  await page.reload()
+  await page.waitForSelector('body[data-drawn] #play')
+  assert.equal(await page.isVisible('#invite'), false)
+  // Serve the deployment in memory, including its nested path. Both
+  // browser profiles are isolated, with all requests intercepted locally.
+  const address = 'https://prism.example.test/music/prism/'
+  async function openHosted(url) {
+    const profile = await browser.newContext({ serviceWorkers: 'block' })
+    await profile.route('**/*', (route) => {
+      const { href } = new URL(route.request().url())
+      if (!href.startsWith(address)) return route.abort()
+      const path = href.slice(address.length).split('#')[0] || 'index.html'
+      if (!Object.hasOwn(types, path)) return route.abort()
+      return route.fulfill({ contentType: types[path], body: readFileSync('build/web/' + path) })
+    })
+    const p = await profile.newPage()
+    p.setDefaultTimeout(7000)
+    p.on('pageerror', (e) => errors.push(e.message))
+    await p.goto(url)
+    await p.waitForSelector('body[data-drawn] #play')
+    return p
+  }
+  const author = await openHosted(address)
+  await author.click('#scenes')
+  await author.click('.library .shelf:nth-child(7) .tile')
+  await author.click('#share')
+  await author.click('.switch button:text-is("Code")')
+  assert.equal(await author.inputValue('textarea'), encode(studies[6].scene))
+  await author.click('.switch button:text-is("Link")')
+  await author.click('.shareOptions summary')
+  await author.click('.countdown')
+  const invite = await author.inputValue('textarea')
+  assert(invite.startsWith(address + '#' + encode(studies[6].scene) + '!'))
+  const friend = await openHosted(invite)
+  await friend.waitForSelector('#invite')
+  assert.equal(await friend.textContent('#title'), studies[6].name)
+  assert.equal(friend.url(), address)
+  await friend.click('#share')
+  assert.equal(await friend.inputValue('textarea'), invite)
+  await friend.click('button:has-text("Open code")')
+  await friend.fill('textarea', invite)
+  await friend.waitForSelector('.sceneCheck canvas')
+  await friend.click('button:text-is("Open scene")')
+  await friend.waitForSelector('#invite')
+  console.log('Hosted edition shared a fragment and timer in two isolated profiles')
+  assert.deepEqual(errors, [])
+  console.log(
+    'Passed offline launch, nested path, invite, recovery, touch, keyboard, tempo undo and countdown',
+  )
+} finally {
+  await browser.close()
+  server.close()
+}

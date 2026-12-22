@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism · What can it hear?</title>
+<style>
+:root{color-scheme:dark; font:15px/1.45 system-ui; color:#fafaff;background:#0c0d16}
+body{max-width:1050px;margin:auto;padding:clamp(15px,4vw,50px)}
+header,.line,nav,label,.axis{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+strong{color:#c6fa7d;letter-spacing:.12em;font-size:12px}
+h1{font-size:clamp(30px,5vw,50px);line-height:1.05;letter-spacing:-.04em;margin:.4em 0 .35em}
+p,footer{color:#c0c1d1;max-width:84ch;margin:8px 0 18px}
+nav{padding:16px 0;border-block:1px solid #343444}
+button,select{border:1px solid #424157;padding:10px 13px;border-radius:10px;background:#212232;font-weight:600}
+button{cursor:pointer}
+button[aria-pressed=true]{background:#c6fa7d;color:#10131a;border-color:#c6fa7d}
+label{font-weight:500;font-size:14px}
+input{accent-color:#c6fa7d;max-width:36vw}
+output{font-variant-numeric:tabular-nums;min-width:4ch}
+article{margin:12px 0 0;background:#171827;padding:13px 18px;border-radius:13px}
+.line{font-size:14px;font-variant-numeric:tabular-nums}
+h2{font-size:17px;margin:0;color:var(--ink)}
+canvas{display:block;width:100%;height:75px;margin-top:8px;touch-action:pan-y}
+.axis{margin:5px 16px;color:#a8abbf;font-size:12px}
+#guide{margin-top:15px;font-size:14px}
+footer{font-size:13px;margin-top:20px}
+a{color:#bde2ff}
+section{border-top:1px solid #343444;margin-top:24px;padding-top:24px}
+section h2{font-size:24px;margin:6px 0}
+#starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px}
+#starts article{margin:0;font-size:14px;font-variant-numeric:tabular-nums}
+#starts b{display:block;font-size:17px;color:var(--ink)}
+#starts span{font-size:25px;display:block;margin-top:10px}
+#starts small{color:#c0c1d1;display:block;font-size:13px}
+.bar{height:9px;border-radius:8px;background:linear-gradient(to right,var(--ink) var(--fast),var(--faded) var(--fast),var(--faded) var(--hit),#343444 var(--hit));margin:9px 0}
+#studio{background:#191929;padding:clamp(14px,3vw,28px);border-radius:20px}
+#studio header{margin-bottom:16px}
+#studio h2{font-size:22px}
+#studio p{margin-bottom:8px}
+#solo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+#solo b{font-size:16px}
+.comparison{border-top:1px solid #383846;padding:14px 0 0;margin:10px 0}
+.comparison small{color:#bdbacb;float:right}
+.meter{display:grid;grid-template-columns:45px minmax(0,1fr) 50px;gap:9px;align-items:center;color:#cbc8df;font-variant-numeric:tabular-nums;margin:6px 0;font-size:14px}
+.meter i{position:relative;background:#323246;border-radius:4px;height:13px;overflow:hidden}
+.meter i:before,.meter i:after{content:"";position:absolute;height:100%;background:var(--ink);width:var(--value);left:0}
+.meter i:after{height:25%;width:var(--mute);background:#fff;bottom:0}
+.meter span{text-align:right;color:var(--ink)}
+#studio select{font-size:15px}
+#studio footer{margin-bottom:0}
+#studio .legend{display:flex;flex-wrap:wrap;gap:7px 20px;color:#cecde3;font-size:13px;margin-bottom:12px}
+.legend span:before{display:inline-block;content:"";width:20px;margin-right:6px;background:#81ddfb;height:10px}
+.legend span:last-child:before{background:#fff;height:3px;vertical-align:middle}
+@media(max-width:720px){#solo{grid-template-columns:1fr;gap:0}#studio label{width:100%}#studio select{flex:1}}
+</style>
+<header><strong>PRISM &nbsp; / &nbsp; LISTENING TEST</strong><span>Prism 0.10 · 48 kHz · 16 ms steps</span></header>
+<h1>What can it hear?</h1>
+<div id="studio">
+<header><h2>Growls, guitars and synths</h2><label>Model <select id="challenge"><option>Detail</option><option>Quick</option></select></label></header>
+<div class="legend"><span>Meter active with the part</span><span>Active with the part muted</span></div>
+<div id="solo"></div>
+<footer id="note"></footer>
+<footer>Tuning set · Same six-second mixes for both versions. The colored bar measures how often a prominent part reached 50% on its meter. The short white line measures false alarms at the same moments with that part removed. Each excerpt counts equally. Synth first appeared in 0.10.</footer>
+</div>
+<section><strong>FRESH CHECK &nbsp; / &nbsp; 94 OTHER RECORDINGS</strong>
+<h2>Natural starts in the original music</h2>
+<p id="fresh"></p>
+<footer>Vocals, drums and bass only. We kept these songs separate until the settings were frozen. See the 50-song check below for the scoring rule. Use the selector above to compare model sizes.</footer></section>
+<section><strong>DEVELOPMENT CHECK &nbsp; / &nbsp; SIX MIXES</strong>
+<h2>Follow a part through a song</h2>
+<p>Each row tests one part. The colored line shows its estimated strength. The white line shows what Prism hears at the same time with just that part muted.</p>
+<nav>
+<label>Model <select id="model"><option>Detail</option><option>Quick</option><option>DSP</option></select></label>
+<label>Song <select id="song" aria-label="Song"></select></label>
+<div><button id="all" aria-pressed="true">Full mix</button> <button id="cuts" aria-pressed="false">Alternate every second</button></div>
+<label>Threshold <input type="range" id="level" value="50" min="5" max="95" step="5"><output id="amount">50%</output></label>
+</nav>
+<div id="guide"></div>
+<main></main>
+<div class="axis"><span>0 s</span><span>3</span><span>6</span><span>9</span><span>12</span><span>15 s</span></div>
+<p>DSP uses percussion and pitch cues. Its vocal and guitar meters are proxies. Quick and Detail estimate six spectral masks with learned models. Each row compares the control at the same times with and without its part.</p>
+<footer>Drag the threshold to compare sensitivity with false alarms. Rates pool all six songs and count only moments when the target part was prominent in the original. The threshold changes this chart only. These songs informed tuning and give an exploratory estimate. The levels measure movement on the meter. Based on the <a href="https://huggingface.co/datasets/sonicsets-data/Stems-Evaluation-Kit">SonicSets Stems Evaluation Kit</a>. This report contains measurements only.</footer></section>
+<section>
+<strong>EARLIER CHECK &nbsp; / &nbsp; 50 OTHER RECORDINGS</strong>
+<h2 id="heading"></h2>
+<p>These are natural starts in the original mixes. The bright bar shows attacks caught in 100 ms, the lighter extension shows later hits up to 300 ms. Gray marks misses. The model selector changes this test. The song and threshold above only change the six-song charts.</p>
+<div id="starts"></div>
+<footer id="overall"></footer>
+<footer>We looked for a strong 80 ms sound after a quieter 160 ms in each reference track. The attack meter had to cross 40% and beat the corresponding muted reading. Times end at the meter, before the picture is drawn. Medians cover matched attacks only. The <a href="https://zenodo.org/records/3270814">SiSEC examples</a> group guitar with other instruments.</footer>
+</section>
+<script>
+const allTraces=/*DATA*/null
+const independent=/*STARTS*/null
+let traces=allTraces.filter(t=>t.method==='Detail')
+const $=id=>document.getElementById(id)
+for(let i=1;i<=6;i++)$('song').add(new Option('Demo '+i,i))
+const scores=/*CHALLENGE*/null
+const fresh=/*FRESH*/null
+function compare(){
+ const choice=$('challenge').value
+ const [before,after]=scores[choice]
+ const [a,b]=fresh.map(group=>group.find(x=>x.name===choice))
+ $('fresh').textContent=choice+' picked up '+b.attacks+' of '+b.total+' attacks within 300 ms, compared with '+a.attacks+' in 0.9. Within 100 ms it caught '+b.attack100+' compared with '+a.attack100+'. The median among matches was '+b.medianAttackMatched+' ms. Sustained levels caught '+b.detected+' entries compared with '+a.detected+'.'
+ const side=(list,ink)=>{
+   const column=document.createElement('div')
+   for(const [key,name] of list){
+     const value=after[key]
+     const row=document.createElement('div')
+     row.className='comparison'
+     row.innerHTML='<small>'+value.n+' clips</small><b>'+name+'</b>'
+     for(const [tag,r] of [['0.9',before[key]],['0.10',value]]){
+       if(r.full===null)continue
+       const el=document.createElement('div')
+       el.className='meter'
+       el.style.setProperty('--ink',tag==='0.9'?'#a6a2bb':ink)
+       el.style.setProperty('--value',r.full+'%')
+       el.style.setProperty('--mute',r.mute+'%')
+       const text=name+' · '+tag+' · '+r.full+'% active · '+r.mute+'% muted'
+       el.innerHTML=tag+'<i></i><span>'+r.full+'%</span>'
+       el.title=text
+       el.setAttribute('aria-label',text)
+       row.append(el)
+     }
+     const caption=document.createElement('div')
+     caption.style.cssText='font-size:13px;color:#c4c1d2'
+     caption.textContent='Muted · '+(before[key].mute===null?'':before[key].mute+'% → ')+value.mute+'%'
+     row.append(caption)
+     column.append(row)
+   }
+   return column
+ }
+ $('solo').replaceChildren(side([['DeathGrowl','Death growls'],['BlackShriek','Black shrieks'],['HardcoreScream','Hardcore screams'],['ClearVoice','Clean singing'],['Driven guitar','Driven guitar on Guitar'],['Loop bass','Synth bass on Bass']],'#eda0ed'),side([['Electronic','Electronic synths'],['Lead','Lead alone over rhythm'],['Pads','Pads over rhythm'],['Arp','Arpeggios over rhythm'],['Melody + chords','Melody and chord loops']],'#81ddfb'))
+ $('note').textContent='Five singers held out from training. Vocals detected on '+before.Extreme.full+'% → '+after.Extreme.full+'% of prominent harsh vocal frames. Without the singer, '+before.Extreme.mute+'% → '+after.Extreme.mute+'%.'
+}
+$('challenge').onchange=compare
+compare()
+const colors=['#edb1ff','#ffa77f','#71d5ff','#bbf57d']
+let alternate=false
+const rows=colors.map((ink,k)=>{
+ const a=document.createElement('article')
+ a.style.setProperty('--ink',ink)
+ a.innerHTML='<div class="line"><h2>'+traces[k].label+'</h2><span></span></div><canvas></canvas>'
+ document.querySelector('main').append(a)
+ return a
+})
+function draw(){
+ traces=allTraces.filter(t=>t.method===$('model').value)
+ const test=independent.find(row=>row.name===$('model').value).timing
+ $('heading').textContent='How quickly does '+$('model').value+' react?'
+ $('starts').replaceChildren(...test.byPart.map((r,k)=>{
+   const tile=document.createElement('article')
+   tile.style.setProperty('--ink',colors[k])
+   tile.style.setProperty('--faded',colors[k]+'75')
+   tile.style.setProperty('--fast',100*r.attack100/r.total+'%')
+   tile.style.setProperty('--hit',100*r.attacks/r.total+'%')
+   tile.innerHTML='<b>'+r.name+'</b><span>'+r.attack100+' / '+r.total+'</span><small>within 100 ms</small><div class="bar"></div>'+r.attacks+' detected · '+r.medianAttackMatched+' ms median'
+   return tile
+ }))
+ const totals=test.natural
+ $('overall').textContent=totals.attacks+' of '+totals.total+' starts triggered an attack. '+totals.attack100+' triggered in 100 ms. For comparison, the sustained level reached 50% within 100 ms on '+totals.within100+' starts.'
+ const threshold=Number($('level').value)*10
+ $('amount').textContent=threshold/10+'%'
+ $('guide').textContent=alternate?'In the shaded seconds the target part is switched on. Each row uses its own mix. Watch for late rises and signals that stay high during a mute.':'Shading marks the moments scored for this song. Dashed lines mark the threshold. The colored trace uses the supplied full mix.'
+ for(const [k,a] of rows.entries()){
+  const trace=traces[4*($('song').value-1)+k], c=a.querySelector('canvas')
+  let yes=0,no=0,n=0
+  for(const r of traces) if(r.label===trace.label)for(const i of r.valid){
+    n++;yes+=r.full[i]>=threshold;no+=r.muted[i]>=threshold
+  }
+  const pct=x=>(100*x/n).toFixed(1)+'%'
+  a.querySelector('span').textContent=pct(yes)+' detected  ·  '+pct(no)+' when muted'
+  const w=c.width=c.clientWidth*2,h=c.height=150,g=c.getContext('2d')
+  const x=i=>(2048+i*768)/720000*w
+  const y=v=>h-3-(h-6)*v/1000
+  g.fillStyle=colors[k]+'15'
+  if(alternate){for(let i=1;i<15;i+=2)g.fillRect(i*w/15,0,w/15,h)}
+  else for(const i of trace.valid)g.fillRect(x(i),0,x(i+1)-x(i)+.25,h)
+  g.fillStyle='#ffffff24'
+  for(let i=0;i<=15;i++)g.fillRect(w*i/15,0,1,h)
+  g.strokeStyle='#ffffff85';g.lineWidth=1.5;g.setLineDash([6,7])
+  g.beginPath();g.moveTo(0,y(threshold));g.lineTo(w,y(threshold));g.stroke();g.setLineDash([])
+  for(const key of ['muted',alternate?'cut':'full']){
+   g.beginPath()
+   trace[key].forEach((v,i)=>g.lineTo(x(i),y(v)))
+   g.strokeStyle=key==='muted'?'#ffffffbb':colors[k]
+   g.lineWidth=key==='muted'?2:3.8;g.stroke()
+  }
+ }
+}
+function choose(value){
+ alternate=value
+ $('all').setAttribute('aria-pressed',String(!value))
+ $('cuts').setAttribute('aria-pressed',String(value))
+ draw()
+}
+$('all').onclick=()=>choose(false)
+$('cuts').onclick=()=>choose(true)
+$('model').onchange=$('level').oninput=$('song').onchange=window.onresize=draw
+draw()
+</script>
+</html>

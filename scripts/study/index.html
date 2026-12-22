@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Motion study · Prism</title>
+    <style>
+      @font-face {
+        font-family: Space;
+        src: url(data:font/woff2;base64,FONT_DATA);
+      }
+      :root {
+        color-scheme: dark;
+        font-family: Space, system-ui, sans-serif;
+        background: #020207;
+        color: #faf9ff;
+        --acid: #cbfb85;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        color: inherit;
+        background: transparent;
+        border: none;
+        border-radius: 12px;
+        min-height: 44px;
+        padding: 0 14px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      button:disabled {
+        opacity: 0.52;
+      }
+      button:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 1px;
+      }
+      button:hover {
+        background: #ffffff13;
+      }
+      #view {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      main {
+        position: relative;
+        display: grid;
+        grid-template-rows: auto minmax(240px, 1fr) auto;
+        height: 100vh;
+        height: 100svh;
+        min-height: 540px;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      header,
+      footer {
+        z-index: 1;
+        display: flex;
+        align-items: center;
+      }
+      header {
+        justify-content: space-between;
+        padding: 24px 3vw 50px;
+        gap: 14px;
+        background: linear-gradient(#04040aab, transparent);
+      }
+      #brand,
+      section {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      #brand {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.6px;
+        text-shadow: 0 2px 12px black;
+      }
+      #brand span {
+        color: #c2c0d0;
+        font-weight: 500;
+        font-size: 16px;
+        letter-spacing: 0;
+        border-left: 1px solid #ffffff42;
+        padding-left: 14px;
+        margin-left: 6px;
+      }
+      #brand svg {
+        width: 34px;
+        color: var(--acid);
+      }
+      section,
+      .tray {
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        background: #181821dd;
+        border: 1px solid #ffffff23;
+        box-shadow: 0 8px 50px #0004;
+      }
+      section {
+        padding: 6px;
+        gap: 4px;
+        border-radius: 30px;
+      }
+      section button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        width: 44px;
+        border-radius: 50%;
+      }
+      section svg {
+        width: 21px;
+        height: 21px;
+      }
+      #play {
+        background: var(--acid);
+        color: #171820;
+      }
+      #play:hover {
+        background: #deffa9;
+      }
+      #song {
+        max-width: 18vw;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+        font-size: 15px;
+        font-weight: 600;
+        padding: 0 6px;
+      }
+      #meter {
+        width: 55px;
+        height: 24px;
+        margin-right: 8px;
+      }
+      footer {
+        grid-row: 3;
+        flex-direction: column;
+        gap: 18px;
+        align-self: end;
+        background: linear-gradient(transparent, #04040aab);
+        padding: 22px 18px max(23px, env(safe-area-inset-bottom));
+      }
+      .tray {
+        border-radius: 22px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        padding: 17px 18px 18px;
+      }
+      h2 {
+        margin: 0 0 9px 6px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.25px;
+        color: #dcdae6;
+      }
+      h2 b {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--acid);
+        font-variant-numeric: tabular-nums;
+      }
+      .group {
+        display: flex;
+        align-items: center;
+        padding: 3px;
+        border-radius: 15px;
+        background: #04040885;
+      }
+      .group button {
+        flex: 1;
+        color: #c8c7d7;
+      }
+      button[aria-pressed='true'] {
+        background: #383945;
+        color: white;
+        box-shadow: 0 2px 4px #0004;
+      }
+      #motion button[aria-pressed='true'] {
+        background: var(--acid);
+        color: #1d2612;
+      }
+      #hint {
+        font-size: 16px;
+        font-weight: 500;
+        text-align: center;
+        line-height: 1.4;
+        color: white;
+        max-width: min(680px, 98%);
+        text-shadow:
+          0 1px 4px #000,
+          0 1px 16px #000;
+        background: #080812ad;
+        border-radius: 18px;
+        padding: 6px 15px;
+      }
+      #err {
+        z-index: 1;
+        text-align: center;
+        align-self: center;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 930px) {
+        .tray {
+          gap: 9px;
+          padding: 13px;
+        }
+        button {
+          padding: 0 9px;
+          font-size: 14px;
+        }
+      }
+      @media (max-width: 760px) {
+        #brand {
+          font-size: 16px;
+        }
+        #brand span {
+          font-size: 14px;
+          margin: 0;
+          padding-left: 8px;
+        }
+        #brand svg {
+          width: 27px;
+        }
+        header {
+          padding: 14px 12px 28px;
+        }
+        footer {
+          padding: 5px 12px 12px;
+          gap: 8px;
+        }
+        #meter {
+          display: none;
+        }
+        #song {
+          font-size: 13px;
+          max-width: 17vw;
+        }
+        section {
+          padding: 3px;
+        }
+        #stage {
+          bottom: 155px;
+        }
+        .tray {
+          width: min(510px, 100%);
+          grid-template-columns: 1fr;
+          padding: 8px;
+          gap: 6px;
+        }
+        .tray > div {
+          display: grid;
+          grid-template-columns: 82px 1fr;
+          align-items: center;
+        }
+        h2 {
+          margin: 0 0 0 4px;
+          font-size: 12px;
+          gap: 5px;
+        }
+        #hint {
+          font-size: 13px;
+        }
+        button {
+          font-size: 13px;
+          padding: 0 4px;
+        }
+        main {
+          min-height: 615px;
+        }
+      }
+      @media (max-width: 475px) {
+        #brand span {
+          display: none;
+        }
+        .tray > div {
+          grid-template-columns: 70px 1fr;
+        }
+        h2 b {
+          display: none;
+        }
+        #song {
+          max-width: 22vw;
+        }
+        header {
+          gap: 4px;
+        }
+      }
+      @media (max-height: 600px) and (min-width: 560px) {
+        main {
+          grid-template-rows: auto minmax(76px, 1fr) auto;
+          min-height: 305px;
+        }
+        header {
+          padding: 8px 14px 0;
+        }
+        footer {
+          padding: 5px 8px 8px;
+          gap: 5px;
+        }
+        #stage {
+          bottom: 62px;
+        }
+        .tray {
+          padding: 7px;
+          gap: 8px;
+          grid-template-columns: repeat(3, 1fr);
+          width: min(730px, 100%);
+        }
+        .tray > div {
+          display: block;
+        }
+        h2 {
+          margin: 0 0 4px 6px;
+        }
+        #hint {
+          font-size: 13px;
+        }
+        button {
+          padding: 0 4px;
+          font-size: 13px;
+        }
+      }
+      @media (min-width: 560px) and (max-width: 680px) and (max-height: 600px) {
+        button {
+          font-size: 12px;
+          padding: 0 2px;
+        }
+        .tray {
+          gap: 4px;
+        }
+        #brand span {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="stage"><canvas id="view" aria-label="Audio-driven curve"></canvas></div>
+      <header>
+        <div id="brand">
+          <svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 48 38" aria-hidden="true">
+            <path d="M23.5 4 6 33h35L23.5 4Z" stroke-width="4.5"/>
+            <path d="m2 18 4-4 4 9 4-4h9" stroke-width="3"/>
+            <path d="M23 19 44 10" stroke="#4ee9ff" stroke-width="3.6"/>
+            <path d="M23 19h22" stroke="#bc8cff" stroke-width="3.6"/>
+            <path d="m23 19 21 9" stroke="#ff719e" stroke-width="3.6"/></svg
+          >Prism<span>Motion study</span>
+        </div>
+        <section aria-label="Audio">
+          <button id="play" disabled aria-label="Play Sunroof">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path id="playIcon" d="M6 3L21 12L6 21Z" /></svg>
+          </button>
+          <span id="song">Sunroof</span
+          ><canvas id="meter" width="110" height="48" aria-hidden="true"></canvas>
+          <button
+            id="rewind"
+            title="Restart from the beginning"
+            aria-label="Restart from the beginning"
+            disabled
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 4v6h6M3.5 10a9 9 0 1 1 2 8" />
+            </svg>
+          </button>
+          <button id="open" title="Play a local song" aria-label="Play a local song" disabled>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 17V6Q3 4 5 4H10L12 7H19Q21 7 21 9V11M3 19L6 11H22L19 20H3Z" />
+            </svg>
+          </button>
+          <input type="file" id="file" accept="audio/*" hidden />
+        </section>
+      </header>
+      <div id="err" role="alert" hidden></div>
+      <footer>
+        <div id="hint" aria-live="polite">Preparing the first frame…</div>
+        <div class="tray">
+          <div>
+            <h2><b>01</b>Path</h2>
+            <div class="group" id="path" role="group" aria-label="Path">
+              <button>Knot</button><button>Comet</button><button>Ribbon</button>
+            </div>
+          </div>
+          <div>
+            <h2><b>02</b>Motion</h2>
+            <div class="group" id="motion" role="group" aria-label="Motion">
+              <button>Follow</button><button>Coast</button><button>Step</button>
+            </div>
+          </div>
+          <div>
+            <h2><b>03</b>Finish</h2>
+            <div class="group" id="finish" role="group" aria-label="Finish">
+              <button>Line</button><button>Trails</button><button>Prism</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </main>
+    <pre hidden>NOTICES</pre>
+    <script>
+      SCRIPT_DATA
+    </script>
+  </body>
+</html>

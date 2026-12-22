@@ -1,0 +1,17 @@
+node_modules/
+build/
+.DS_Store
+
+__pycache__/
+.ruff_cache/
+.env
+.env.*
+
+# Local launcher experiments, archived research and the original build index.
+/design/
+/README.local.md
+/docs/*
+!/docs/tools.md
+!/docs/guide.md
+!/docs/lessons.jpg
+!/docs/release.md

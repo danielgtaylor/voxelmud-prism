@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#090918" />
+    <title>Prism · VoxelMud</title>
+    <script type="module" src="/src/app.ts"></script>
+  </head>
+  <body>
+    <canvas id="art" aria-label="Music visualization. Tap to reveal controls." tabindex="0"></canvas>
+    <div id="shade"></div>
+    <header>
+      <div class="left">
+        <div class="logo" aria-label="VoxelMud Prism">
+          <svg viewBox="0 0 48 38" aria-hidden="true">
+            <path d="M23.5 4 6 33h35L23.5 4Z" stroke-width="4.5"/>
+            <path d="m2 18 4-4 4 9 4-4h9" stroke-width="3"/>
+            <path d="M23 19 44 10" stroke="#4ee9ff" stroke-width="3.6"/>
+            <path d="M23 19h22" stroke="#bc8cff" stroke-width="3.6"/>
+            <path d="m23 19 21 9" stroke="#ff719e" stroke-width="3.6"/></svg
+          >Prism
+        </div>
+        <button id="scenes" title="Browse presets">
+          <i data-i="grid"></i>
+          <span class="dockLabel"><small id="listName">Preset</small><span id="title">Sky parade</span></span><i data-i="down"></i>
+        </button>
+      </div>
+      <nav id="modes" class="glass">
+        <button id="perform"><i data-i="on"></i>Perform</button>
+        <button id="make"><i data-i="make"></i>Make</button>
+      </nav>
+      <div class="tools">
+        <button id="heart" aria-label="Favorite"><i data-i="heart"></i></button>
+        <button id="share" class="glass" aria-label="Share scene">
+          <i data-i="share"></i><span>Share</span>
+        </button>
+        <button id="watch" aria-label="Fullscreen"><i data-i="expand"></i></button>
+      </div>
+    </header>
+    <button id="timing" hidden></button>
+    <div id="invite" class="glass" hidden>
+      <span id="inviteText">A shared scene</span><button id="accept" class="primary">Play demo</button
+      ><button id="dismiss" aria-label="Dismiss"><i data-i="close"></i></button>
+    </div>
+    <main id="studio" class="glass" hidden>
+      <div id="editbar">
+        <button id="undo" aria-label="Undo" disabled><i data-i="undo"></i></button>
+        <button id="redo" aria-label="Redo" disabled><i data-i="redo"></i></button>
+        <button id="newScene" aria-label="New blank preset"><i data-i="plus"></i>New</button>
+        <button id="shuffle" title="Gently shuffle the whole scene"><i data-i="dice"></i>Remix</button>
+        <button id="save"><i data-i="save"></i>Save</button>
+      </div>
+      <div id="layerbar"></div>
+      <div id="editor"></div>
+    </main>
+    <div id="lower">
+      <div id="modbar" class="glass" hidden></div>
+      <div id="prompt"><span>Drag to play</span></div>
+      <div id="bars" aria-hidden="true" hidden></div>
+      <div id="dock" class="glass">
+        <div id="screenTools">
+          <button id="drift"><i data-i="lock"></i>Pinned</button>
+          <button id="interval" aria-label="Auto play settings"><i data-i="clock"></i></button>
+          <button id="prev" aria-label="Previous scene"><i data-i="left"></i></button>
+          <button id="next" aria-label="Next scene"><i data-i="right"></i></button>
+        </div>
+        <div class="sound">
+          <button id="play" aria-label="Play Sunroof"><i data-i="play"></i></button>
+          <button id="source">
+            <canvas id="meter" width="84" height="44"></canvas><span class="dockLabel"><small>Sound</small><span id="track">Sunroof</span></span><i data-i="down"></i>
+          </button>
+        </div>
+        <div class="divider"></div>
+        <button id="record"><i data-i="hand"></i><span>Loop gesture</span></button>
+        <div class="divider"></div>
+        <button id="freeze" aria-label="Freeze picture"><i data-i="freeze"></i></button>
+        <button id="settings" aria-label="Performance settings">
+          <i data-i="settings"></i><span>Settings</span>
+        </button>
+      </div>
+    </div>
+    <div id="readout" aria-hidden="true" hidden>
+      <span></span><strong></strong>
+      <div><b></b></div>
+    </div>
+    <aside id="notice" role="status" hidden></aside>
+    <dialog aria-labelledby="question">
+      <div class="heading">
+        <h2 id="question"></h2>
+        <button id="close" aria-label="Close"><i data-i="close"></i></button>
+      </div>
+      <div id="sheet"></div>
+    </dialog>
+    <input id="upload" type="file" accept="audio/*" hidden />
+    <button id="resume" hidden class="glass"></button>
+    <div id="error" role="alert" hidden></div>
+  </body>
+</html>

@@ -1,0 +1,286 @@
+Prism instrument activity model · local prototype
+Original model trained with spectral features from the following sources.
+Source recordings are not included.
+
+Extreme Metal Vocals Dataset (EMVD) by Modan Tailleur, Julien Pinquier,
+Laurent Millot, Corsin Vogel and Mathieu Lagrange. Resampled training excerpts.
+https://doi.org/10.5281/zenodo.8406322 · CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Semantic FM Synth Dataset by Ben Hayes. Transposed, trimmed and resampled.
+https://doi.org/10.5281/zenodo.4609790 · CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+VocalSet 1.1 excerpts by Julia Wilkins, Prem Seetharaman, Alison Wahl and Bryan Pardo
+https://doi.org/10.5281/zenodo.1442513 · CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+GuitarSet 1.1.0, 60 microphone performances (clean and processed with distortion) by Q. Xi, R. M. Bittner, J. Pauwels, X. Ye and J. P. Bello
+https://doi.org/10.5281/zenodo.3371780 · CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Rift synthesizer examples by Daniel G. Taylor. See the included MIT license.
+
+Kevin MacLeod (incompetech.com), music under CC BY 4.0
+https://incompetech.com/music/royalty-free/music.html
+https://creativecommons.org/licenses/by/4.0/
+Per-part excerpts from Sound Atlas, split with Demucs htdemucs_6s
+https://huggingface.co/datasets/kvnloo/sound-atlas-stems
+8bit Dungeon Boss
+Aerosol of my Love
+Airport Lounge
+Almost New
+Ambler
+Americana
+Ancient Mystery Waltz (Vivace)
+Andreas Theme
+Arcane
+Arroz Con Pollo
+Aurea Carmina
+Autumn Day
+B-Roll
+Baba Yaga
+Basic Implosion
+Beachfront Celebration
+Bet You Can
+Bicycle
+Bit Shift
+Bittersweet
+Blown Away
+Blue Ska
+Boogie Party
+Bossa Antigua
+BossaBossa
+Brightly Fancy
+Broken Reality
+Calmant
+Canon In D For 8 Bit Synths
+Canon In D Interstellar Mix
+Carnivale Intrigue
+Carpe Diem
+Casa Bossa Nova
+Cheery Monday
+Chillin Hard
+Chipper Doodle v2
+Christmas Rap
+Circus of Freaks
+Clash Defiant
+Cloud Dancer
+Club Diver
+Club Seamus
+Cold Sober
+Comin Round the Mountain
+Constance
+Controlled Chaos
+Controlled Chaos - no percussion
+Cool Vibes
+Covert Affair
+Cretaceous Dawn
+Crowd Hammer
+Cruising for Goblins
+Crusade
+Daily Beetle
+Danse Morialta
+Dark Fog
+Darkest Child var A
+Death and Axes
+Decisions
+Deep and Dirty
+Del Rio Bravo
+Derp Nugget
+Disco Medusae
+Disco con Tutti
+Disquiet
+Doobly Doo
+Drankin Song
+Dream Culture
+Dreamer
+Dreams Become Real
+Dub Eastern
+Dub Feral
+Easy Lemon
+Echoes of Time v2
+Electrodoodle
+Envision
+Eternal Terminal
+Evening Melodrama
+Facile
+Fig Leaf Times Two
+Final Battle of the Dark Wizards
+Fireflies and Stardust
+Five Armies
+Fox Tale Waltz Part 1 Instrumental
+Frogs Legs Rag
+Funin and Sunin
+Funk Game Loop
+Funky Boxstep
+Future Gladiator
+Galway
+Glitter Blast
+Go Cart
+Go Cart - Drop Mix
+Go Cart - Loop Mix
+Grand Dark Waltz Allegro
+Grand Dark Waltz Moderato
+Grand Dark Waltz Trio Allegro
+Grand Dark Waltz Trio Vivace
+Graveyard Shift
+Grim Idol
+Groove Grove
+Groundwork
+Guts and Bourbon
+Guzheng City
+Gymnopedie No. 2
+Gypsy Shoegazer
+Half Mystery
+Hall of the Mountain King
+Happy Bee - Surf
+Hidden Past
+Hiding Your Reality
+Hillbilly Swing
+Hit the Streets v2
+Hitman
+Hustle
+Hyperfun
+I Can Feel it Coming
+I Feel You
+I Got a Stick Arr Bryan Teoh
+Ice Flow
+In Your Arms
+Industrious Ferret
+Inexorable
+Infinite Perspective
+Iron Bacon
+Iron Horse - Distressed
+Itty Bitty 8 Bit
+Jazz Brunch
+Jellyfish in Space
+Jet Fueled Vixen
+Journey To Ascend
+Junkyard Tribe
+Krampus Workshop
+Late Night Radio
+Le Grand Chase
+Leaving Home
+Life of Riley
+Light Thought var 1
+Lobby Time
+Local Forecast
+Local Forecast - Elevator
+Lord of the Land
+Lord of the Rangs
+Lost Frontier
+Man Down
+Mandeville
+Meatball Parade
+Medusa
+Metalmania
+Mischief Maker
+Montauk Point
+Montego
+Moon Lounge Omicron Prime
+Motherlode
+Motivator
+Move Forward
+Myst on the Moor
+Mystery Sax
+Mystic Force
+Nano Hoedown
+Naraina
+Northern Glade
+OctoBlues
+Odyssey
+Old Road
+Onion Capers
+Organic Grunge
+Ossuary 3 - Words
+Ossuary 4 - Animate
+Ossuary 5 - Rest
+Over Under
+Pale Rider
+Paradise Found
+Phantom from Space
+Pixel Peeker Polka - slower
+Pleasant Porridge
+Pookatori and Friends
+Pop Goes the Weasel
+Poppers and Prosecco
+Prelude and Action
+Promises to Keep
+Pump
+Quirky Dog
+Rains Will Fall
+Raving Energy (faster)
+Raw
+Ready Aim Fire
+Reformat
+Rising
+Rising Tide
+River Fire
+River Valley Breakdown
+Rocket Power
+Rollin at 5
+Royal Coupling
+SCP-x4x (Mind Leech)
+SCP-x7x (6th Floor)
+Salty Ditty
+Satiate
+Scattershot
+Scissors
+Secret of Tiki Island
+Severe Tire Damage
+Shadowlands 7 - Codex
+Show Your Moves
+Sidewalk Shade
+Sidewalk Shade - slower
+Silver Flame
+Slow Ska Game Loop
+Sneaky Snitch
+Space 1990-B
+Special Spotlight
+Spellbound
+Starting Out Waltz Vivace
+Stay the Course
+Steel Rods
+Steel and Seething
+Still Pickin
+Stormfront
+Suave Standpipe
+Summer Day
+Summon the Rawk
+Sunday Dub
+Suonatore di Liuto
+Super Power Cool Dude
+Supernatural Radio A
+Surf Shimmy
+Suvaco do Cristo
+The Britons
+The Pyre
+The Show Must Be Go
+The Snow Queen
+The Whip (Extended Version)
+Theme for Harold (var. 1)
+Theme for Harold (var. 3)
+There It Is
+Thief in the Night
+Tiki Bar Mixer
+Trouble with Tribals
+Twisting
+Ultra Polka
+Unity
+Upbeat Forever
+Vadodora
+Vadodora Chill Mix
+Vibing Over Venus
+Video Dungeon Boss
+Voltaic
+Voxel Revolution
+Wagon Wheel - Electronic
+Wah Game Loop
+Wet Riffs
+Who Likes to Party
+Winner Winner!
+With Regards
+Wretched Destroyer
+Zanzibar
+ZigZag
