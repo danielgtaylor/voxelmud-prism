@@ -19,6 +19,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
   let test = CommandLine.arguments.contains("--smoke")
   let capture = SystemTap()
   private var sending = false
+  private var recovery = Recovery()
+  private var askingToReload = false
   private var window: NSWindow!
   private var web: WKWebView!
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -85,7 +87,28 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     capture.stop()
     sending = false
-    webView.loadFileURL(page, allowingReadAccessTo: page)
+    if test { print("WebKit terminated during smoke test"); exit(1) }
+    guard !askingToReload else { return }
+    if recovery.shouldReload() {
+      webView.loadFileURL(page, allowingReadAccessTo: page)
+      return
+    }
+    askingToReload = true
+    let alert = NSAlert()
+    alert.messageText = "Prism keeps stopping"
+    alert.informativeText = "The player stopped three times in a minute. Reload to try again or quit Prism."
+    alert.addButton(withTitle: "Reload")
+    alert.addButton(withTitle: "Quit")
+    alert.beginSheetModal(for: window) { [weak self] response in
+      guard let self else { return }
+      self.askingToReload = false
+      if response == .alertFirstButtonReturn {
+        self.recovery.reset()
+        webView.loadFileURL(self.page, allowingReadAccessTo: self.page)
+      } else {
+        NSApp.terminate(nil)
+      }
+    }
   }
   func webView(
     _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

@@ -1,3 +1,6 @@
+@import '../vmkit/theme.css';
+@import '../vmkit/slider.css';
+@import '../vmkit/linkedSlider.css';
 @font-face {
   font-family: Space;
   src: url(../media/space-grotesk.woff2);
@@ -6,17 +9,17 @@
 }
 :root {
   color-scheme: dark;
-  --lime: #ccfc72;
-  --dim: #b0b2c4;
-  --line: #ffffff1a;
-  --panel: #191924eb;
+  --lime: var(--vm-accent);
+  --dim: var(--vm-muted);
+  --line: var(--vm-line);
+  --panel: var(--vm-panel);
   --s: clamp(14px, 2.2vw, 42px);
   font:
     500 16px/1.3 Space,
     system-ui,
     sans-serif;
-  background: #090912;
-  color: #f7f6fc;
+  background: var(--vm-canvas);
+  color: var(--vm-ink);
 }
 * {
   box-sizing: border-box;
@@ -802,13 +805,11 @@ button[title^='Unlock'] {
   font-size: 14px;
   font-weight: 550;
 }
-.knob label {
-  width: 52px;
-}
 .rail {
   flex: 1;
   position: relative;
   min-width: 0;
+  --vm-slider-height: 42px;
 }
 .link {
   position: relative;
@@ -824,74 +825,14 @@ button[title^='Unlock'] {
 .link svg {
   width: 16px;
 }
-input[type='range'] {
-  width: 100%;
-  margin: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  height: 38px;
-  cursor: pointer;
-  touch-action: pan-y;
+.vm-slider {
+  --vm-fill: #47593a;
+  line-height: 20px;
 }
-input[type='range']::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #494957 var(--lo), #e1e1ec var(--lo) var(--hi), #494957 var(--hi));
+@media (pointer: coarse) {
+  .rail { --vm-slider-height: 44px; }
 }
-input[type='range']::-moz-range-track {
-  height: 5px;
-  border-radius: 8px;
-  background: linear-gradient(90deg, #494957 var(--lo), #e1e1ec var(--lo) var(--hi), #494957 var(--hi));
-}
-input[type='range']::-webkit-slider-thumb {
-  appearance: none;
-  background: white;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  margin-top: -5px;
-  box-shadow: 0 1px 4px #0007;
-}
-input[type='range']::-moz-range-thumb {
-  background: white;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: none;
-}
-.live {
-  position: absolute;
-  height: 5px;
-  pointer-events: none;
-  border-radius: 10px;
-  background: var(--band);
-}
-.live:after {
-  content: '';
-  position: absolute;
-  right: -3px;
-  top: -2px;
-  width: 9px;
-  height: 9px;
-  background: var(--band);
-  box-shadow: 0 0 10px var(--band);
-  border-radius: 50%;
-}
-.reverse:after {
-  left: -4px;
-}
-.control {
-  font-size: 14px;
-  font-weight: 550;
-}
-.control output {
-  color: var(--lime);
-  font-variant-numeric: tabular-nums;
-}
-.control input {
-  display: block;
-}
+.control { --vm-slider-font: 14px; }
 .mapping {
   padding: 0 6px 8px;
   gap: 10px;
@@ -1273,8 +1214,7 @@ h4 {
   .sources button,
   .switch button,
   .tabs button,
-  .link,
-  input[type='range'] {
+  .link {
     min-height: 44px;
   }
 }
@@ -1579,10 +1519,6 @@ select {
   border-radius: 10px;
   height: 42px;
 }
-.knob label {
-  width: 68px;
-  font-size: 13px;
-}
 .knob.drop {
   outline: 2px dashed var(--lime);
 }
@@ -1661,13 +1597,8 @@ select {
   grid-template-columns: repeat(4, 1fr);
   gap: 15px;
 }
-.oscSliders .control,
-.oscSliders output {
-  font-size: 13px;
-}
-.oscSliders output {
-  color: var(--tint);
-}
+.oscSliders .control { --vm-slider-font: 13px; --vm-slider-pad: 7px; }
+.oscSliders output { color: var(--tint); }
 .audioBank {
   grid-template-columns: repeat(5, 1fr);
   margin-bottom: 8px;
@@ -1928,10 +1859,7 @@ select {
   #lower:has(.modPanel) .modPanel {
     max-height: calc(100dvh - var(--sheet) - 174px);
   }
-  .oscSliders input[type='range'] {
-    height: 27px;
-    min-height: 27px;
-  }
+  .oscSliders .vm-slider { --vm-slider-height: 33px; }
 }
 @media (max-width: 800px) and (max-height: 480px) {
   .editing #lower {
@@ -2355,27 +2283,11 @@ dialog.audition[open] {
   height: 48px;
   padding: 0 3px;
 }
-.knob label {
-  font-size: 13px;
-  color: #efeff8;
-  line-height: 1.15;
-}
-.knob .amount {
-  display: block;
-  font-size: 12px;
-  color: #bfbfd1;
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
 .knob:focus-within,
 .knob:has(input:active),
 .knob.updated {
   box-shadow: 0 0 0 3px #ffffff08;
   background: #ffffff08;
-}
-.knob:focus-within .amount,
-.knob:has(input:active) .amount {
-  color: var(--lime);
 }
 #studio .link {
   min-height: 40px;
@@ -2388,20 +2300,6 @@ dialog.audition[open] {
 #studio .link.connecting {
   background: var(--band);
   color: #191627;
-}
-#studio .knob input {
-  min-height: 44px;
-}
-.travel {
-  position: absolute;
-  top: calc(50% + 7px);
-  height: 3px;
-  opacity: 0.82;
-  border-radius: 4px;
-  pointer-events: none;
-}
-.travel.second {
-  top: calc(50% + 12px);
 }
 .connectBar {
   display: flex;
@@ -2437,12 +2335,7 @@ dialog.audition[open] {
   font-variant-numeric: tabular-nums;
   color: var(--band);
 }
-.mapping .control:has(.result) output {
-  margin-right: auto;
-}
-.mapping .control .spread {
-  gap: 10px;
-}
+.mapping .control .result { margin-left: auto; margin-right: 8px; }
 .mapping .switch button[aria-pressed='true'] {
   color: var(--band);
 }
@@ -2711,61 +2604,18 @@ body:has(#readout:not([hidden])) #notice,
   gap: 3px;
   justify-items: end;
 }
-.amountChip {
-  display: flex;
-  width: 100%;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--band) 12%, transparent);
-  color: var(--band);
-}
-#editor .amountChip .link {
-  flex: 1;
-  width: auto;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 1.1;
-  padding: 0 2px;
-  background: transparent;
-  cursor: ew-resize;
-  touch-action: pan-y;
-  transform: none;
-}
-.amountChip .depth {
-  font-weight: 500;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.amountChip .unlink {
-  padding: 0;
-  min-width: 36px;
-  border-left: 1px solid #ffffff17;
-  border-radius: 0 12px 12px 0;
-}
-.amountChip .unlink svg {
-  width: 15px;
-}
-#editor .amountChip button:hover,
-#editor .amountChip button:active {
-  background: #ffffff12;
-}
 @media (pointer: coarse) {
-  .amountChip .unlink {
-    min-width: 42px;
-  }
+  /* Leave room for source names beside the larger touch target. */
+  .links { width: 116px; }
+}
+.links .vm-sources {
+  --vm-slider-height: 40px;
+  width: 100%;
 }
 @media (max-width: 360px) {
-  .knob label {
-    width: 58px;
-  }
-  .knob {
-    gap: 5px;
-  }
-  .links {
-    width: 102px;
-  }
-  .amountChip .sourceLabel {
-    font-size: 12px;
-  }
+  .knob { gap: 5px; }
+  .links { width: 102px; }
+  .vm-source-name { font-size: 12px; }
 }
 
 .partsBank {
@@ -2882,10 +2732,9 @@ body:has(#readout:not([hidden])) #notice,
 
 
 .dynamics .ends {min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
-.dynamics .ends label {display:block;padding:5px 10px; font-size:13px;}
-.dynamics .ends input {display:block;width:100%;margin:0;}
+.dynamics .ends .endpoint {display:block;padding:5px 10px; font-size:13px;}
 .dynamics .ends strong {font-variant-numeric:tabular-nums;color:#b8b6d1;}
-.dynamics .ends .driven strong,.modPanel .dynamicsOpen {color:var(--lime);}
+.dynamics .ends .driven output,.modPanel .dynamicsOpen {color:var(--lime);}
 .modPanel .dynamicsOpen {white-space:nowrap;font-size:13px;min-height:34px;}
 .dynamics .ends .fixed {opacity:.55;}
 .dynamics #sheet>select {max-width:100%;}
@@ -3111,17 +2960,6 @@ dialog.wideSheet[open], .wideSheet .results {
 }
 
 
-.rail:has(input[data-center])::before {
-  content: '';
-  position: absolute;
-  background: #ffffff8f;
-  pointer-events: none;
-  width: 2px;
-  height: 16px;
-  left: calc(50% - 1px);
-  top: calc(50% - 8px);
-  border-radius: 2px;
-}
 @media (max-width: 510px) {
   .audition .switch button {padding-inline: 2px;font-size:12px}
 }
@@ -3137,4 +2975,9 @@ dialog.wideSheet[open], .wideSheet .results {
 }
 @media (max-width:510px) {
   .presetFilters button {padding-inline:5px}
+}
+
+/* Show the first editable row below the source description on phones. */
+@media (max-width: 480px) and (min-height: 700px) {
+  :root { --sheet: min(54dvh, 510px); }
 }

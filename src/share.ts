@@ -1,3 +1,4 @@
+import { saveFile } from '../vmkit/web/files.ts'
 import { box, el, button, choice, panel, dialog, icon, pressed } from './ui.ts'
 import { encode, invitation, type Scene } from './rack.ts'
 import { sceneTitle } from './library.ts'
@@ -131,12 +132,7 @@ export function share(
           )
           const html = source.replace('<html lang="en">', '<html lang="en" data-invite="' + code + '">')
           if (source === html) throw Error()
-          const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
-          const a = el('a')
-          a.href = url
-          a.download = 'Prism scene.html'
-          a.click()
-          setTimeout(() => URL.revokeObjectURL(url), 10000)
+          await saveFile(new Blob([html], { type: 'text/html' }), 'Prism scene.html')
         }
         note.textContent = 'Page ready. Send it as a file. Friends can also paste your code into Prism.'
       } catch {

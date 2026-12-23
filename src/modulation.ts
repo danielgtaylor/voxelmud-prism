@@ -4,7 +4,7 @@ import {
   BOUNCE,
   partSources,
   isAudio,
-  isSource,
+  isHueControl,
   sources,
   rates,
   freeRates,
@@ -194,7 +194,6 @@ export class Modulator {
           this.knobs.set(r, r.base / 100)
           return
         }
-        const id = block.id
         const a = amount(r),
           b = amount(r.secondary)
         const first = isAudio(r.band) && r !== test && !(r.band === DRIVE && previewDrive !== undefined)
@@ -205,7 +204,7 @@ export class Modulator {
         const audio = (first ? a : 0) + (second ? b : 0)
         const motion = (first ? 0 : a) + (second ? 0 : b)
         const start = r.base + motion
-        const hue = (isSource(id) && j === 5) || ((id === 13 || id === 24) && j === 0)
+        const hue = isHueControl(block.id, j)
         const room = hue ? Infinity : audio >= 0 ? 100 - start : start
         const shift = respond(audio, this.response, room)
         const v = (r.base + (motion + shift) * (calm ? 0.25 : 1)) / 100

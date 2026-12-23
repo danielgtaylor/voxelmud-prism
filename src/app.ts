@@ -52,6 +52,7 @@ import {
 } from './ui.ts'
 import { share, openCode } from './share.ts'
 
+document.documentElement.dataset.vm = 'prism'
 const library = new Library(),
   sound = new Sound(),
   mod = new Modulator(),
@@ -621,7 +622,7 @@ function audioPanel() {
       'monitor',
       'tab',
     )
-  const volume = control('Song volume', Math.round(sound.volume * 100), (v) => sound.setVolume(v / 100))
+  const volume = control('Song volume', Math.round(sound.volume * 100), (v) => sound.setVolume(v / 100), undefined, 0, 100, undefined, 55)
   const response = control(
     'Music response',
     Math.round(mod.response * 100),
@@ -632,6 +633,8 @@ function audioPanel() {
     undefined,
     0,
     175,
+    undefined,
+    100,
   )
   const help = el('p', '', 'Only one source at a time. Audio stays on this device.')
   const sync = choice('Beat sync', tempoStatus(), 'tempo', tempo)
@@ -839,6 +842,8 @@ function tempo() {
     40,
     220,
     checkpoint,
+    122,
+    { unit: 'BPM', commitSame: () => scene.autoTempo },
   )
   const input = slider.querySelector('input')!
   function resetClock(bpm: number) {
@@ -977,6 +982,8 @@ function settings() {
     (v) => v + '%',
     0,
     85,
+    undefined,
+    0,
   )
   const stats = el(
     'small',

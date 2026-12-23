@@ -9,6 +9,15 @@ import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream'] })
 const url = pathToFileURL(resolve('build/Prism.html')).href
+// The fill now spans from zero. Measure its distance from the resting value
+// so a stationary, nonzero slider cannot pass the audio checks.
+function moved(pixels) {
+  const rail = document.querySelector('#knob-3')?.parentElement
+  const live = rail?.querySelector('.vm-live')
+  if (!live) return false
+  const saved = parseFloat(getComputedStyle(rail, '::after').width)
+  return Math.abs(live.getBoundingClientRect().width - saved) > pixels
+}
 const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
@@ -67,9 +76,7 @@ try {
   await page.waitForSelector('#play[aria-label="Stop Mac audio"]')
   await page.click('#make')
   // Sky parade routes Swell to the fourth slider on its base layer.
-  await page.waitForFunction(
-    () => document.querySelector('#knob-3 + .live').getBoundingClientRect().width > 2,
-  )
+  await page.waitForFunction(moved, 2)
   await page.evaluate(() => window.dispatchEvent(new Event('prismStopped')))
   assert.equal(await page.textContent('#track'), 'Sunroof')
   assert.equal(await page.evaluate(() => window.calls.at(-1)), 'stop')
@@ -79,9 +86,7 @@ try {
   await page.click('#play')
   await page.click('#play')
   await page.waitForSelector('#play[aria-label="Stop Sunroof"]')
-  await page.waitForFunction(
-    () => document.querySelector('#knob-3 + .live').getBoundingClientRect().width > 5,
-  )
+  await page.waitForFunction(moved, 5)
   console.log('Denied mic, synthetic Mac packet, route stop and restart passed')
   await page.close()
   const second = await browser.newPage({ reducedMotion: 'reduce' })
@@ -107,9 +112,7 @@ try {
   await second.click('#freeze')
   await second.click('#make')
   await second.click('#play')
-  await second.waitForFunction(
-    () => document.querySelector('#knob-3 + .live').getBoundingClientRect().width > 1,
-  )
+  await second.waitForFunction(moved, 1)
   await second.click('#scenes')
   await second.click('button:has-text("Open code")')
   await second.fill('textarea', 'm6~invalid~')

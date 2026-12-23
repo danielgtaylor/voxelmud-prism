@@ -37,6 +37,8 @@ import { BeatClock } from '../src/clocks.ts'
 import { Shockwaves } from '../src/shockwave.ts'
 import { FeatureBank } from '../src/features.ts'
 import { Modulator } from '../src/modulation.ts'
+import { sliderSources } from '../src/sliderSources.ts'
+import { sliderRanges } from '../vmkit/web/linkedSlider.ts'
 import { FrameBudget } from '../src/timing.ts'
 
 test('every preset has a unique, editable and shareable rack', () => {
@@ -583,4 +585,34 @@ test('flight keeps the path and its sound continuous as the station buffer wraps
     assert(Math.abs(f[i] - before[i]) < 0.001)
   for (const i of [64, 68, 72]) assert(Math.abs(Math.hypot(...f.slice(i, i + 3)) - 1) < 0.00001)
   assert(f[74] > 0)
+})
+
+test('the rack maps opposing links in slot order, regardless of visual order', () => {
+  const route = { ...link(BOUNCE, 21), base: 53, secondary: link(18, -35) }
+  const links = sliderSources(route)
+  assert.equal(links[0].label, sources[BOUNCE])
+  assert.equal(links[1].label, sources[18])
+  assert.deepEqual(links.map(s => s.slot), [0, 1])
+  assert.equal(sliderRanges(links).reverse, true)
+  assert.equal(links[0].link, route)
+  assert.equal(links[1].link, route.secondary)
+})
+
+test('a link in the B slot alone still opens and edits the secondary route', () => {
+  const route = { ...link(), base: 50, secondary: link(18, 23) }
+  const [source] = sliderSources(route)
+  assert.equal(source.slot, 1)
+  source.link.depth = 42
+  assert.equal(route.secondary.depth, 42)
+  assert.equal(route.depth, 35)
+  route.secondary.band = 0
+  assert.deepEqual(sliderSources(route), [])
+})
+
+test('LFO travel is bipolar and an audio source moves in one direction', () => {
+  const route = { ...link(lfoID(0), -25), base: 90, secondary: link(BOUNCE, 50) }
+  const links = sliderSources(route)
+  assert.deepEqual(links.map(s => s.bipolar), [true, false])
+  assert.equal(sliderRanges(links).stacked, true)
+  assert.deepEqual(sliderRanges(links).bands, [[[-25, 25]], [[0, 50]]])
 })

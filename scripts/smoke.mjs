@@ -43,6 +43,21 @@ try {
   await p.waitForSelector('#timing:enabled')
   await click('#timing')
   await p.waitForSelector('#timing[aria-pressed="true"]')
+  // The live fill, saved value and both links share one control.
+  // Adding a link must never push a label or a value above the midpoint.
+  async function checkRails() {
+    const offsets = await p.locator('#editor .rail').evaluateAll((rails) => {
+      const center = (el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.top + rect.height / 2
+      }
+      return rails.flatMap((rail) =>
+        [...rail.querySelectorAll('.vm-caption, output')].map((el) => center(el) - center(rail)),
+      )
+    })
+    assert.ok(offsets.length && offsets.every((offset) => Math.abs(offset) < 1), 'centered slider text')
+  }
+  await checkRails()
   // A swipe that starts on a slider should scroll without editing.
   const touch = await p.context().newCDPSession(p)
   const knob = p.locator('#knob-1')
@@ -68,22 +83,44 @@ try {
   assert(await p.isVisible('#readout'))
   await click('#undo')
   assert.equal(await knob.inputValue(), start)
-  await p.waitForFunction(
-    () => document.querySelector('#knob-0 + .live').getBoundingClientRect().width > 1,
-  )
+  // A linked slider keeps its guide even when the pointer is elsewhere.
+  const target = p.locator('.knob:has(#knob-0)')
+  const height = (await target.boundingBox()).height
+  const rail = target.locator('.rail')
+  const guide = await rail.evaluate((el) => {
+    const line = getComputedStyle(el, '::before')
+    const base = getComputedStyle(el, '::after')
+    return {
+      visible: line.content !== 'none' && Number(line.opacity) > 0,
+      offset: parseFloat(line.left) + parseFloat(line.width) / 2 - parseFloat(base.width),
+    }
+  })
+  assert.ok(guide.visible && Math.abs(guide.offset) < 1, 'guide meets the saved value')
+  await p.waitForFunction(() => {
+    const rail = document.querySelector('#knob-0').parentElement
+    const fill = rail.querySelector('.vm-live').getBoundingClientRect().width
+    return Math.abs(fill - parseFloat(getComputedStyle(rail, '::after').width)) > 1
+  })
   await click('.oscTabs button:has-text("Audio")')
   // A second link can be adjusted and removed without opening the inspector.
-  const target = p.locator('.knob:has(#knob-0)')
   await p.locator('.audioBank button:text-is("Chord")').dragTo(target)
-  const second = target.locator('.amountChip').last()
-  const box = await second.locator('.link').boundingBox()
+  await target.locator('.vm-band-1').waitFor({ state: 'attached' })
+  await checkRails()
+  assert.equal((await target.boundingBox()).height, height)
+  const chord = target.locator('.vm-source .vm-amount').filter({ hasText: 'Chord' })
+  const order = () => target.locator('.vm-source-name').allTextContents()
+  const box = await chord.boundingBox()
   await p.mouse.move(box.x + 22, box.y + 20)
   await p.mouse.down()
   await p.mouse.move(box.x - 33, box.y + 20, { steps: 5 })
+  assert.deepEqual(await order(), ['Bounce', 'Chord'])
+  assert.equal(await rail.getAttribute('data-vm-source'), '1')
+  assert.equal(await target.locator('.vm-travel.vm-stacked').count(), 0)
   await p.mouse.up()
-  assert.match(await second.innerText(), /-20%/)
-  await second.locator('.unlink').click()
-  assert.equal(await target.locator('.amountChip').count(), 1)
+  assert.deepEqual(await order(), ['Chord', 'Bounce'])
+  assert.match(await chord.innerText(), /-20%/)
+  await chord.press('Delete')
+  assert.deepEqual(await order(), ['Bounce'])
   await click('#undo')
   await click('#undo')
   await click('#undo')

@@ -339,6 +339,8 @@ export const catalog = [
 ]
 export const sourceIDs = catalog.flatMap((d, id) => (d.group === 'Source' ? [id] : []))
 export const isSource = (id: number) => catalog[id]?.group === 'Source'
+export const isHueControl = (id: number, index: number) =>
+  (isSource(id) && index === 5) || ((id === 13 || id === 24) && index === 0)
 export const hasHistory = (b: Block) => b.id === 12 || b.id === 30 || b.id === 36 || b.id === 38
 export const isInk = (b: Pick<Block, 'id' | 'mode'>) => b.id === 0 && b.mode === 2
 export const isWatercolor = (b: Pick<Block, 'id' | 'mode'>) => b.id === 0 && b.mode === 15

@@ -1,10 +1,13 @@
-import { amountChip, rail, readout, showValue, span } from './feedback.ts'
+import { linkSlider } from '../vmkit/web/linkedSlider.ts'
+import { bandColor, sliderSources } from './sliderSources.ts'
+import { readout, showValue } from './feedback.ts'
 import { designDynamics } from './dynamics.ts'
 import { stencil } from './stencil.ts'
 import { Audition } from './audition.ts'
 import { describe, family, starterEffect, quickPicks } from './guide.ts'
 import {
   fixedCubeControl,
+  isHueControl,
   hiddenControl,
   FLIGHT,
   sourceIDs,
@@ -13,7 +16,6 @@ import {
   PARTS,
   ATTACKS,
   TONES,
-  isAccent,
   isAudio,
   controls,
   isBrush,
@@ -147,22 +149,6 @@ const families = [
   ['Frequencies', [16, 1, 17, 2, 3, 19]],
   ['Motion · Make only', [28, 29, 30]],
 ] as const
-const bandColor = (id: number) =>
-  isPart(id)
-    ? ['#f2a9ff', '#ffb086', '#76dcff', '#b8f884', '#d4adff'][partIndex(id)]
-    : oscIndex(id) >= 0
-      ? ['#be98ff', '#ff93cd', '#64e5d2', '#ffbb66', '#88bcff', '#ffc7c7', '#8ad47e', '#f7dd6a'][
-          oscIndex(id)
-        ]
-      : id === 0
-        ? '#b4b5c4'
-        : !isAudio(id)
-          ? '#c9fa7d'
-          : isAccent(id)
-            ? '#ffae86'
-            : [10, 11, 12, 13, 14, 15, 18].includes(id)
-              ? '#e9afff'
-              : '#72e4ff'
 const curves = ['Linear', 'Soft', 'Punch']
 const short = (v: number) => (v >= 1000 ? (v / 1000).toFixed(2) + ' s' : Math.round(v) + ' ms')
 // A new assignment should feel the same by drag and by tap. Keep a
@@ -232,7 +218,7 @@ export class Editor {
   private metersAt = 0
 
   private brushMeters: HTMLElement[] = []
-  private markers: { id: number; live: HTMLElement }[] = []
+  private markers: { id: number; track: ReturnType<typeof linkSlider> }[] = []
   private meters: { id: number; meter: HTMLElement }[] = []
   private mount = get<HTMLElement>('#editor')
   private a: Actions
@@ -271,8 +257,6 @@ export class Editor {
   }
   private knob(i: number) {
     const r = this.target().routes[i]
-    const live = el('span', 'live')
-    this.markers.push({ id: i, live })
     const title = controls(this.target()).labels[i]
     const id = this.target().id
     const centered =
@@ -280,7 +264,6 @@ export class Editor {
       (id === 34 && title === 'Speed') ||
       (id === 12 && title === 'Zoom') ||
       (id === 4 && title === 'Twist')
-    const label = el('label', '', title)
     const format = (v: number) =>
       title === 'Alphabet'
         ? v < 34
@@ -291,34 +274,25 @@ export class Editor {
         : centered && v === 50
           ? 'Neutral'
           : v + '%'
-    const number = el('span', 'amount', format(r.base))
-    number.setAttribute('aria-hidden', 'true')
-    label.append(number)
-    const slider = range(
-      controls(this.target()).labels[i],
-      0,
-      100,
-      r.base,
-      (v) => {
+    const { root, input: slider } = range({
+      label: title, min: 0, max: 100, value: r.base,
+      defaultValue: controls(this.target()).defaults[i] ?? 50,
+      format, unit: '%', before: this.a.checkpoint,
+      snap: v => centered && Math.abs(v - 50) <= 2 ? 50 : v,
+      hint: centered ? '50% is neutral. Use arrow keys for small changes.' : undefined,
+      set: v => {
         r.base = v
-        number.textContent = format(v)
         this.a.changed()
       },
-      this.a.checkpoint,
-    )
-    if (centered) {
-      slider.dataset.center = 'neutral'
-      slider.title = '50% is neutral. Use arrow keys for small changes.'
-    }
+    })
     slider.id = 'knob-' + i
-    label.htmlFor = slider.id
+    root.classList.add('rail')
     if (fixedCubeControl(this.target(), i)) {
       const state = el('small', '', r.band || r.secondary.band ? 'Paused' : 'Fixed')
       state.title = 'Switch cube motion to Moving to use links on this control.'
-      return box('knob', label, box('rail', slider, live), state)
+      return box('knob', root, state)
     }
     const main = r.band || r.secondary.band
-    const track = rail(slider, live, r, bandColor)
     const links = box('links')
     const open = (slot: number) => {
       this.route = i
@@ -344,31 +318,28 @@ export class Editor {
         add.classList.add('connecting')
       }
       links.append(add)
-    } else {
-      for (const [slot, l] of [r, r.secondary].entries()) {
-        if (!l.band) continue
-        const source = options[l.band]
-        links.append(
-          amountChip(
-            title,
-            source,
-            l,
-            bandColor(l.band),
-            () => open(slot),
-            () => {
-              this.mutate(() => assignSource(l, 0, r.base))
-              edited('Unlinked ' + source + ' from ' + title)
-            },
-            this.a.checkpoint,
-            () => {
-              track.update()
-              this.a.changed()
-            },
-          ),
-        )
-      }
     }
-    const row = box('knob', label, track.root, links)
+    if (main) {
+      const sources = sliderSources(r)
+      const track = linkSlider(root, {
+        sources, wrap: isHueControl(id, i), before: this.a.checkpoint,
+        inspect: index => open(sources[index].slot),
+        unlink: index => {
+          const { link, label } = sources[index]
+          this.mutate(() => assignSource(link, 0, r.base))
+          edited('Unlinked ' + label + ' from ' + title)
+        },
+        set: this.pending ? undefined : (index, depth) => {
+          const { link, label } = sources[index]
+          link.depth = depth
+          this.a.changed()
+          showValue(label + ' → ' + title, (depth > 0 ? '+' : '') + depth + '%', (depth + 100) / 2 + '%')
+        },
+      })
+      if (!this.pending) links.append(track.buttons)
+      this.markers.push({ id: i, track })
+    }
+    const row = box('knob', root, links)
     row.style.setProperty('--band', bandColor(main))
     row.ondragover = (e) => {
       if (this.drag >= 0) {
@@ -469,25 +440,42 @@ export class Editor {
       0,
       100,
       this.a.checkpoint,
+      controls(this.target()).defaults[i] ?? 50,
     )
-    const marker = el('span', 'live')
-    const input = base.lastElementChild!
-    const track = rail(input as HTMLInputElement, marker, r, bandColor)
-    base.append(track.root)
+    base.classList.add('rail')
+    const sources = sliderSources(r)
+    const track = linkSlider(base, { sources, wrap: isHueControl(b.id, i) })
+    const sourceIndex = sources.findIndex(source => source.slot === slot)
     const current = el('span', 'result')
     current.setAttribute('aria-hidden', 'true')
     this.result = current
-    base.querySelector('.spread')!.append(current)
+    base.insertBefore(current, base.querySelector('output'))
     if (!r.band && !r.secondary.band) current.hidden = true
     base.style.setProperty('--band', bandColor(l.band))
-    this.markers.push({ id: i, live: marker })
+    this.markers.push({ id: i, track })
     main.append(base)
     const change = (name: 'depth' | 'release' | 'attack') => (v: number) => {
       l[name] = v
-      if (name === 'depth') track.update()
+      if (name === 'depth' && sourceIndex >= 0) track.setDepth(sourceIndex, v)
       this.a.changed()
     }
     if (l.band) {
+      const defaults = newLink(l.band, 0)
+      const duration = (attack: boolean) => {
+        const start = attack ? 6 : 34
+        const scale = attack ? 4 : 12
+        const osc = oscIndex(l.band) >= 0
+        return {
+          unit: (v: number) => !osc && start + scale * v >= 1000 ? 's' : 'ms',
+          entry: {
+            show: (v: number) => {
+              const ms = osc ? v * .75 : start + scale * v
+              return ms >= 1000 ? ms / 1000 : ms
+            },
+            read: (n: number, unit: string) => osc ? n / .75 : ((unit === 's' ? n * 1000 : n) - start) / scale,
+          },
+        }
+      }
       const group = box('mappingDetail')
       group.append(
         control(
@@ -498,6 +486,7 @@ export class Editor {
           -100,
           100,
           this.a.checkpoint,
+          0,
         ),
       )
       const more = el('details')
@@ -512,6 +501,7 @@ export class Editor {
           0,
           100,
           this.a.checkpoint,
+          defaults.attack, duration(true),
         ),
         control(
           'Return',
@@ -521,6 +511,7 @@ export class Editor {
           0,
           100,
           this.a.checkpoint,
+          defaults.release, duration(false),
         ),
         this.list(curves, l.curve, (j) => {
           this.mutate(() => (l.curve = j))
@@ -1398,6 +1389,7 @@ export class Editor {
     const restore = focusAfterRender(this.mount)
     const scroll = top ? 0 : this.mount.scrollTop
     this.testButton = this.result = undefined
+    for (const { track } of this.markers) track.destroy()
     this.markers = []
     this.brushMeters = []
     this.meters = []
@@ -1723,6 +1715,7 @@ export class Editor {
     graph.onpointermove = (e) => {
       if (graph.hasPointerCapture(e.pointerId)) paint(e)
     }
+    const defaults = oscillator(i)
     const list = l.free ? freeRates : rates
     const param = (key: 'rate' | 'depth' | 'phase' | 'smooth', label: string) =>
       control(
@@ -1741,6 +1734,15 @@ export class Editor {
         0,
         key === 'rate' ? list.length - 1 : 100,
         this.a.checkpoint,
+        defaults[key],
+        key === 'rate' ? {
+          unit: l.free ? 's' : 'beats',
+          entry: {
+            show: v => list[v],
+            read: n => list.reduce((best, rate, i) =>
+              Math.abs(rate - n) < Math.abs(list[best] - n) ? i : best, 0),
+          },
+        } : key === 'phase' ? { entry: { show: v => v * 3.6, read: deg => deg / 3.6 }, unit: '°' } : {},
       )
     if (l.trigger) {
       const meter = box('thresholdMeter', el('b'), el('i'))
@@ -1793,6 +1795,7 @@ export class Editor {
               10,
               90,
               this.a.checkpoint,
+              defaults.threshold,
             )
           : param('rate', 'Rate'),
         param('depth', 'Depth'),
@@ -1819,6 +1822,8 @@ export class Editor {
             -100,
             100,
             this.a.checkpoint,
+            defaults.steps[k],
+            { unit: '' },
           ),
         ),
       )
@@ -2080,20 +2085,15 @@ export class Editor {
       this.brushMeters[i].style.transform = 'scaleX(' + (mod.knobs.get(r) ?? r.base / 100) + ')'
     }
     if (this.opened >= 0)
-      for (const { id, live } of this.markers) {
+      for (const { id, track } of this.markers) {
         const r = this.target().routes[id]
-        const from = r.base,
-          to = (mod.knobs.get(r) ?? from * 0.01) * 100
+        const value = mod.knobs.get(r) ?? r.base / 100
         if (this.result) {
-          const text = 'Now ' + Math.round(to) + '%'
+          const text = 'Now ' + Math.round(value * 100) + '%'
           if (text !== this.result.textContent) this.result.textContent = text
           this.testButton?.classList.toggle('testing', !!test && (test === r || test === r.secondary))
         }
-        live.hidden = Math.abs(to - from) < 0.6
-        if (!live.hidden) {
-          span(live, from, to)
-          live.classList.toggle('reverse', to < from)
-        }
+        track.setLive(value)
       }
     for (const { id, meter } of this.meters)
       if (meter.isConnected) meter.style.transform = 'scaleX(' + Math.abs(mod.inputs[id]) + ')'

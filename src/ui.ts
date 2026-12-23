@@ -1,3 +1,4 @@
+import { createSlider, type SliderOptions } from '../vmkit/web/slider.ts'
 import {
   createElement,
   ChevronDown,
@@ -157,80 +158,16 @@ export function choice(label: string, hint: string, glyph: Icon, fn: () => void)
 export function pressed(b: HTMLElement, state: boolean) {
   b.setAttribute('aria-pressed', String(state))
 }
+// The graph and tempo tap button also write values without starting edits.
+const displays = new WeakMap<HTMLInputElement, (value: number) => void>()
 export function labelValue(r: HTMLInputElement) {
-  const v = (100 * (+r.value - Number(r.min))) / (+r.max - Number(r.min))
-  const zero = +r.min < 0 ? 50 : 0
-  r.style.setProperty('--v', v + '%')
-  r.style.setProperty('--lo', Math.min(zero, v) + '%')
-  r.style.setProperty('--hi', Math.max(zero, v) + '%')
+  displays.get(r)?.(+r.value)
 }
-export function range(
-  label: string,
-  min: number,
-  max: number,
-  value: number,
-  write: (v: number) => void,
-  before?: () => void,
-) {
-  const r = el('input')
-  r.type = 'range'
-  r.min = String(min)
-  r.max = String(max)
-  r.value = String(value)
-  labelValue(r)
-  r.setAttribute('aria-label', label)
-  let editing = false
-  let touchValue: string | undefined
-  // A touch may be the start of a vertical scroll. Wait for a tap or a
-  // horizontal drag before writing, and keep the native keyboard control.
-  r.onpointerdown = (down) => {
-    editing = false
-    if (down.pointerType !== 'touch') return
-    down.preventDefault()
-    if (!down.isPrimary) return
-    touchValue = r.value
-    r.setPointerCapture(down.pointerId)
-    const bounds = r.getBoundingClientRect()
-    let axis: 'x' | 'y' | undefined
-    const slide = (event: PointerEvent) => {
-      if (event.pointerId !== down.pointerId) return
-      const dx = Math.abs(event.clientX - down.clientX)
-      const dy = Math.abs(event.clientY - down.clientY)
-      if (!axis && Math.max(dx, dy) >= 7) axis = dx > dy ? 'x' : 'y'
-      if (axis === 'y' || (!axis && event.type !== 'pointerup')) return
-      const fraction = (event.clientX - bounds.left - 7.5) / Math.max(1, bounds.width - 15)
-      const prior = r.value
-      r.value = String(Math.round(min + fraction * (max - min)))
-      if (r.dataset.center && Math.abs(+r.value - 50) <= 2) r.value = '50'
-      touchValue = r.value
-      if (r.value !== prior) r.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-    r.onpointermove = r.onpointerup = slide
-    r.onlostpointercapture = () => {
-      r.onpointermove = r.onpointerup = null
-      touchValue = undefined
-      editing = false
-    }
-  }
-  r.oninput = (event) => {
-    // Some native range implementations jump to the touch on contact
-    // even after preventDefault on pointerdown.
-    if (touchValue !== undefined && event.isTrusted) {
-      event.stopImmediatePropagation()
-      r.value = touchValue
-      return
-    }
-    // A narrow neutral stop for pointer drags. Arrow keys still reach 49 and 51.
-    if (r.dataset.center && r.matches(':active') && Math.abs(+r.value - 50) <= 2) r.value = '50'
-    if (!editing) before?.()
-    editing = true
-    write(+r.value)
-    labelValue(r)
-  }
-  r.onchange = r.onblur = () => {
-    if (touchValue === undefined) editing = false
-  }
-  return r
+export function range(options: SliderOptions) {
+  const slider = createSlider(options)
+  slider.root.classList.add('vm-baseline')
+  displays.set(slider.input, slider.refresh)
+  return slider
 }
 export function control(
   name: string,
@@ -240,23 +177,14 @@ export function control(
   min = 0,
   max = 100,
   before?: () => void,
+  defaultValue = value,
+  options: Pick<SliderOptions, 'entry' | 'unit' | 'commitSame'> = {},
 ) {
-  const output = el('output', '', format(value))
-  return box(
-    'control',
-    box('spread', el('span', '', name), output),
-    range(
-      name,
-      min,
-      max,
-      value,
-      (v) => {
-        write(v)
-        output.textContent = format(v)
-      },
-      before,
-    ),
-  )
+  const { root } = range({
+    label: name, min, max, value, set: write, before, defaultValue, format, unit: '%', ...options,
+  })
+  root.classList.add('control')
+  return root
 }
 export function swatch(stops: string[]) {
   const strip = el('span', 'swatch')
@@ -294,7 +222,7 @@ export function focusAfterRender(root: HTMLElement) {
   const label = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent
   const index = [...(old.closest('.card') ?? root).querySelectorAll(selector)].indexOf(old)
   const link =
-    old.classList.contains('link') || old.classList.contains('back') || old.textContent === 'Done'
+    old.matches('.link, .vm-amount, .back') || old.textContent === 'Done'
   return () => {
     const parent = (card && document.getElementById(card)) || root
     const buttons = Array.from(parent.querySelectorAll<HTMLElement>(selector))

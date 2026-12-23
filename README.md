@@ -15,6 +15,10 @@ Prism turns music into moving pictures. Clap to launch fireworks, sing to stir w
 
 [Walkthrough and recipes](docs/guide.md) · [All 52 sources, 36 effects and their controls](docs/tools.md)
 
+Drag a slider sideways to adjust it. Tap the number or press **Enter** for exact entry. Double-tap the track or press **Delete** to reset. The number and bottom line show your chosen value.
+
+On a linked slider, a vertical line connects that value to the colored ranges at the top. The moving fill shows the combined result. Hover over a source or focus it with the keyboard to highlight its range. Drag the source sideways to change its amount.
+
 ## Where it runs
 
 Use a WebGPU-capable browser over HTTPS. On iPad, open Prism in Safari and optionally choose **Add to Home Screen**. The player can reload offline once cached. The standalone [Prism.html](https://github.com/danielgtaylor/voxelmud-prism/releases/latest/download/Prism.html) includes Sunroof and runs locally in a compatible desktop browser.
@@ -41,3 +45,9 @@ npm run dev
 ## Credits
 
 Daniel G. Taylor’s [Rift](media/rift-license.txt) provides Sunroof for the player and the First Light soundtrack for the seven-scene preview. The player embeds the notices for Rift, [Space Grotesk](media/space-grotesk-license.txt), Lucide and the [instrument models and training sources](media/instruments-credit.txt).
+
+## VoxelMud Kit
+
+The slider overlay and draggable source buttons come from `vmkit/web/linkedSlider.ts` and `vmkit/linkedSlider.css`. Prism maps scene links in `src/sliderSources.ts` and supplies the live value from its modulation engine. This checkout includes the shared files it uses in `vmkit/`. Builds work independently. To update them, edit `vmkit.json` as needed and run `npm run kit:sync -- ../visualizer` from a sibling `voxel-mud` checkout. Review the diff, run the app tests and include `vmkit/versions.json` with the changes.
+
+Run `npm run release:mac` on a Mac to build and launch-test Prism, verify the signature and produce `Prism-Mac.zip` and its SHA-256 file. Publication is a separate step.

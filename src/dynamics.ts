@@ -79,33 +79,30 @@ export function designDynamics(original: Scene, repaint: () => void, commit: (dr
       const active = links.filter((l) => l.band === DRIVE)
       const slot = active[0] ?? links.find((l) => !l.band)
       const end = r.base + (active[0]?.depth ?? 0)
-      const label = el('label', '')
-      const value = el('strong')
-      const text = el('span', '', labels[i])
-      label.append(box('spread', text, value))
+      const label = box('endpoint')
       if (!slot || active.length > 1 || end < 0 || end > 100) {
-        value.textContent = 'Edit in Links'
+        label.append(box('spread', el('span', '', labels[i]), el('strong', '', 'Edit in Links')))
         label.classList.add('fixed')
       } else {
-        let quiet = r.base,
-          loud = end
-        const display = () => {
-          value.textContent = quiet + ' → ' + loud + '%'
-          label.classList.toggle('driven', quiet !== loud)
-        }
-        const slider = range(labels[i], 0, 100, clamp(drive === 0 ? quiet : loud, 0, 100), (v) => {
-          if (drive === 0) quiet = v
-          else loud = v
-          r.base = quiet
-          if (loud === quiet) Object.assign(slot, link())
-          else if (slot.band === DRIVE) slot.depth = loud - quiet
-          else Object.assign(slot, newLink(DRIVE, loud - quiet))
-          display()
-          update()
+        let quiet = r.base, loud = end
+        const { root } = range({
+          disabled: drive === undefined, unit: '%',
+          label: labels[i], min: 0, max: 100, value: clamp(drive === 0 ? quiet : loud, 0, 100),
+          defaultValue: controls(b).defaults[i] ?? 50,
+          format: v => (drive === 0 ? v : quiet) + ' → ' + (drive !== 0 ? v : loud) + '%',
+          set: v => {
+            if (drive === 0) quiet = v
+            else loud = v
+            r.base = quiet
+            if (loud === quiet) Object.assign(slot, link())
+            else if (slot.band === DRIVE) slot.depth = loud - quiet
+            else Object.assign(slot, newLink(DRIVE, loud - quiet))
+            label.classList.toggle('driven', quiet !== loud)
+            update()
+          },
         })
-        slider.disabled = drive === undefined
-        label.append(slider)
-        display()
+        label.classList.toggle('driven', quiet !== loud)
+        label.append(root)
       }
       list.append(label)
     })
