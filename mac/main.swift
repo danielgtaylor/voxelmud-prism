@@ -70,11 +70,18 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       window.makeKeyAndOrderFront(nil)
       NSApp.activate()
     } else {
-      // WebKit suspends animation frames in an unordered window. Let
-      // the test exercise the same canvas as a real capture without focus.
+      // WebKit suspends animation frames in an unordered or covered window.
+      // Keep the window behind the desktop and tell WebKit it is visible, so
+      // the test exercises the same canvas as a real capture without being seen.
       window.ignoresMouseEvents = true
       window.setContentSize(NSSize(width: 800, height: 600))
-      window.orderFrontRegardless()
+      window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+      let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+      if let method = web.method(for: occlusion), web.responds(to: occlusion) {
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Setter.self)(web!, occlusion, false)
+      }
+      window.orderBack(nil)
       DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
         print("WebKit timeout waiting for preview or capture")
         exit(1)
