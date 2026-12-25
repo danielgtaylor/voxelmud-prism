@@ -1,12 +1,16 @@
-[**Play Prism on the web**](https://prism.voxelmud.com/) · [Getting started](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.2/docs/guide.md) · [Tool guide](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.19.2/docs/tools.md)
+[**Play Prism on the web**](https://prism.voxelmud.com/) · [Getting started](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.20.0/docs/guide.md) · [Tool guide](https://github.com/danielgtaylor/voxelmud-prism/blob/v0.20.0/docs/tools.md)
 
-**Browse presets faster.** The 70 built-in previews are ready when you open the picker. Prism draws previews of your own scenes and Make choices as they scroll into view.
+**Save a picture or a clip.** Choose **Share → Capture image or clip** to save a still or, where your browser can record, up to two minutes of video. Crop to 16:9, 1:1 or 9:16. Clips are silent unless you include your own song.
 
-**Play on battery.** Turn on **Settings → Energy saver** to aim for 30 fps in Perform while audio analysis keeps running at its usual pace. Make keeps its normal frame rate. Settings now shows the recent frame rate, picture size and quality.
+**Play it by hand.** Drag in **Perform** to steer through Copper maze or raise buildings in Block party. All 70 presets respond. **Make → Loop gesture** now replays in Perform.
 
-**Keep the picture moving.** Prism adjusts resolution to the graphics workload and scales Clouds and Veils separately. Feedback trails, Scan and crossfades survive changes in picture size. If graphics stop, Prism tries to recover automatically. After repeated failures, choose **Retry graphics** or pick a different preset.
+**Edit with less guessing.** In **Make**, tap a slider’s number to type a value or double-tap its track to reset. On some tools, buttons like **Density tips** compare two sample pictures. Effects remember your drawing when you switch **Apply to**.
 
-The top-left corner now shows the Prism app icon.
+**Choose how shared scenes start.** Scenes you receive stay still until you pick **Start** or **Use Calm motion**. Prism now remembers Calm motion. In **Share**, check **Include title** to send a name.
+
+**Check before you fly.** On the web, **Settings** shows **Ready to use offline** once everything is stored. To update, close every Prism window and reopen.
+
+**Start sooner.** The first picture no longer waits for every effect to load. On an M3 Pro Mac, that cut the first launch after an update from over seven seconds to under two in Safari’s engine.
 
 ### Downloads
 
