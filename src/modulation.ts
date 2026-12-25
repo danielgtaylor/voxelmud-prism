@@ -60,8 +60,13 @@ function readInputs(target: Float32Array, signals: Float32Array, values?: Float3
   for (let n = 0; n < 3; n++) target[DRIVE + n] = signals[20 + n] ?? 0
   for (let j = 0; j < partSources.length; j++) target[partSources[j]] = values?.[j] ?? 0
 }
+// Calm also eases every linked movement, in seconds. A quarter-depth square
+// wave is still a sharp flash on Invert or Light. Slow swells pass through.
+const calmEase = 0.4
 export class Modulator {
   response = 1
+  private wasCalm = false
+  private eased = new WeakMap<Route, number>()
   private displayBounce = new Bounce()
   private packetBounce = new Bounce()
   private events = new WeakMap<
@@ -126,6 +131,7 @@ export class Modulator {
     this.events = new WeakMap()
     this.cycles.fill(0)
     this.levels = new WeakMap()
+    this.eased = new WeakMap()
     this.knobs = new Knobs()
     this.osc.fill(0)
     this.inputs.fill(0)
@@ -188,6 +194,9 @@ export class Modulator {
       this.levels.set(l, y)
       return y * l.depth
     }
+    if (calm && !this.wasCalm) this.eased = new WeakMap()
+    this.wasCalm = calm
+    const ease = 1 - Math.exp(-dt / calmEase)
     const apply = (block: Block) =>
       block.routes.forEach((r, j) => {
         if (fixedCubeControl(block, j)) {
@@ -207,7 +216,14 @@ export class Modulator {
         const hue = isHueControl(block.id, j)
         const room = hue ? Infinity : audio >= 0 ? 100 - start : start
         const shift = respond(audio, this.response, room)
-        const v = (r.base + (motion + shift) * (calm ? 0.25 : 1)) / 100
+        let offset = motion + shift
+        if (calm) {
+          // Ease only the links. Dragging a slider still answers at once.
+          const from = this.eased.get(r) ?? 0
+          offset = from + (offset * 0.25 - from) * ease
+          this.eased.set(r, offset)
+        }
+        const v = (r.base + offset) / 100
         this.knobs.set(r, hue ? v - Math.floor(v) : clamp(v))
       })
     for (const l of scene.layers) {

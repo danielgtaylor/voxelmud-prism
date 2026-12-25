@@ -13,6 +13,14 @@ const types = {
   'prism.png': 'image/png',
   'offline.js': 'application/javascript',
 }
+const marker = '<meta name="prism-offline"'
+function checkPortable(html, label) {
+  const shell = /<template id="portable" data-shell="([^"]+)"/.exec(html)
+  assert(shell, label + ' can export again')
+  for (const page of [html, Buffer.from(shell[1], 'base64').toString()])
+    assert(!page.includes(marker), label + ' has no hosted marker')
+}
+let release = ''
 const server = createServer((req, res) => {
   const path = req.url === root ? 'index.html' : req.url.slice(root.length)
   if (!req.url.startsWith(root) || !Object.hasOwn(types, path)) {
@@ -20,12 +28,15 @@ const server = createServer((req, res) => {
     return
   }
   res.setHeader('Content-Type', types[path])
-  res.end(readFileSync('build/web/' + path))
+  const body = readFileSync('build/web/' + path)
+  res.end(path === 'offline.js' ? body + release : body)
 })
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
+  assert.equal(readFileSync('build/web/index.html', 'utf8').split(marker).length, 2)
+  checkPortable(readFileSync('build/Prism.html', 'utf8'), 'portable player')
   const url = 'http://127.0.0.1:' + server.address().port + root
   const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 834, height: 1194 } })
   const page = await ctx.newPage()
@@ -37,7 +48,17 @@ try {
   await page.waitForSelector('body[data-drawn] #invite')
   await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   assert.equal(page.url(), url)
+  await page.tap('#startMotion')
   await page.tap('#dismiss')
+  // The status follows a new release while Settings stays open.
+  await page.tap('#settings')
+  await page.waitForSelector('#offlineStatus:has-text("Ready to use offline")')
+  release = '\n// next release'
+  await page.evaluate(async () => {
+    await (await navigator.serviceWorker.getRegistration()).update()
+  })
+  await page.waitForSelector('#offlineStatus:has-text("Update ready")')
+  await page.tap('#close')
   await page.tap('#make')
   await page.tap('[aria-label="Move Mirror up"]')
   await page.tap('#share')
@@ -92,7 +113,7 @@ try {
   await page.waitForSelector('#play[aria-label="Stop Sunroof"]')
   await page.tap('#play')
   await page.goto(url + '#' + code + '!' + (Date.now() + 2200))
-  await page.waitForSelector('#invite')
+  await page.tap('#startMotion')
   await page.waitForSelector('#invite', { state: 'hidden', timeout: 4500 })
   await page.waitForSelector('#notice:has-text("Go!")')
   await page.reload()
@@ -118,6 +139,12 @@ try {
     return p
   }
   const author = await openHosted(address)
+  await author.click('#share')
+  await author.click('.shareOptions summary')
+  const download = author.waitForEvent('download')
+  await author.click('button:has-text("Save playable page")')
+  checkPortable(readFileSync(await (await download).path(), 'utf8'), 'exported player')
+  await author.click('#close')
   await author.click('#scenes')
   await author.click('.library .shelf:nth-child(7) .tile')
   await author.click('#share')

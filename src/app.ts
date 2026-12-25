@@ -55,6 +55,8 @@ import {
 import { share, openCode, showRecoveryCode } from './share.ts'
 import { openCapture, captureFrame } from './capture.ts'
 import { saveMedia } from './saveMedia.ts'
+import { isInteractive, isTyping } from './keys.ts'
+import { watchOffline, type OfflineState } from '../vmkit/web/offline.ts'
 
 document.documentElement.dataset.vm = 'prism'
 const library = new Library(),
@@ -144,21 +146,50 @@ const incoming = invitation(initial)
 let scene = incoming?.scene ?? (latest && restoreProject(latest)) ?? originalScene
 let resumed = !!(embedded && !incoming && latest && (latest.masks || latest.code !== embedded.split('#').at(-1)))
 let selectedKey = encode(scene)
+function recall(key: string) {
+  try {
+    return localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+function remember(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+  } catch {}
+}
+// A scene from someone else stays still until the user picks how to start.
+// Remember its code so a reload can't play it from the saved draft instead.
+let waiting = recall('prism.waiting')
+function hold(code: string) {
+  if (waiting === code) return
+  waiting = code
+  remember('prism.waiting', code)
+}
+if (incoming) hold(selectedKey)
 let target = incoming?.start ?? 0,
   sharedClock = 0,
   heard = false
-let resumeSource: Source | undefined
+let resumeSource: Source | undefined,
+  resumeAt = 0,
+  resuming = false
 const olderRipples: number[][] = []
 let gpu: Awaited<ReturnType<typeof renderer>> | undefined
 let reset = true,
   dirty = true,
+  // Show the picture again without changing it, unless its size changed.
+  repaint = true,
   editing = false,
   watching = false,
   drift = false,
   driftAt = 0
 let frozen = matchMedia('(prefers-reduced-motion: reduce)').matches,
-  calm = frozen,
+  calm = frozen || recall('prism.motion') === 'calm',
   dim = 0
+// The still picture while a received scene waits for a choice.
+let gated = false,
+  frozenBefore = false
 let origin = 0,
   now = performance.now(),
   last = now
@@ -184,6 +215,8 @@ function beginScene(s: Scene, sender?: Sender, draftLabel?: string) {
   const active = project(s, code)
   const local = library.saved.find(x => sameProject(x, active))?.name
   return {
+    // Undo entries share this object, so one choice covers every edit.
+    motion: code === waiting ? { pending: true } : undefined,
     from: sender?.title || local || (study ? 'From ' + study.name : draftLabel),
     received: sender && (sender.title || !study) ? { code, title: sender.title } : undefined,
     // Undo changes the scene, but shouldn't reopen a dismissed tip.
@@ -220,6 +253,45 @@ const editor = new Editor({
   },
 })
 const reduced = () => frozen || calm
+function setCalm(on: boolean) {
+  calm = on
+  dirty = true
+  remember('prism.motion', on ? 'calm' : 'full')
+}
+// Hold or release the picture to match the scene that is open now. Leaving
+// a waiting scene restores the user's own Freeze setting.
+function syncMotion() {
+  const wait = !!session.motion?.pending
+  if (wait === gated) return
+  gated = wait
+  if (wait) {
+    frozenBefore = frozen
+    frozen = true
+    pin()
+  } else frozen = frozenBefore
+  last = performance.now()
+  budget.reset()
+  timing.show(editing, frozen)
+  updateInvite()
+}
+function startMotion() {
+  if (!gated) return
+  if (session.motion) session.motion.pending = false
+  hold('')
+  gated = frozen = false
+  last = performance.now()
+  resetPhase()
+  timing.show(editing, frozen)
+  updateInvite()
+  transport()
+  wake()
+  if (editing) notify('Shared scene opened in Make · Undo to go back')
+}
+get('#startMotion').onclick = startMotion
+get('#startCalm').onclick = () => {
+  setCalm(true)
+  startMotion()
+}
 let waveTimer = 0
 function resumeWaves() {
   clearTimeout(waveTimer)
@@ -263,6 +335,7 @@ function snapshot() {
   const all = blocks(scene)
   return {
     ...project(scene),
+    motion: session.motion,
     from: session.from,
     received: session.received,
     lesson: session.lesson,
@@ -287,6 +360,8 @@ function checkpoint() {
 const storageWarning = 'Storage unavailable for some changes. Save again when space is available. A code keeps active masks only.'
 function saveDraft(from?: string) {
   const warned = library.memory
+  // An edit made before the choice changes the code to wait for.
+  if (session.motion?.pending) hold(encode(scene))
   const guest = session.received
   library.draft(scene, from, guest && guest.code === encode(scene) ? guest.title : undefined)
   if (embedded && !library.temporary(library.draftKey)) {
@@ -349,10 +424,18 @@ function autoBpm() {
     return sound.bank.bpm
   return 122
 }
+// Join music that is already playing on its own beat. Sunroof's tempo is
+// known. Other songs need a confident pulse. Never guess a downbeat, and
+// leave manual tempos and shared countdowns on their own clocks.
+function songBeats() {
+  if (!scene.autoTempo || !sound.active || sharedClock) return 0
+  if (sound.builtIn) return (sound.time * 122) / 60
+  return sound.bank.bpm && sound.bank.confidence >= 0.45 ? sound.bank.phase : 0
+}
 function resetPhase() {
   budget.reset()
   origin = clock()
-  rhythm.reset(scene.autoTempo ? autoBpm() : scene.bpm)
+  rhythm.reset(scene.autoTempo ? autoBpm() : scene.bpm, songBeats())
   mod.reset()
   touch = [0, 0, 0]
   ripple = [0, 0, 2]
@@ -377,12 +460,17 @@ function setScene(s: Scene, undo?: HistoryEntry, sender?: Sender) {
   } else scene = structuredClone(s)
   if (undo) {
     const all = blocks(scene)
-    session = { from: undo.from, received: undo.received, lesson: undo.lesson, target: all[undo.target] }
+    session = {
+      motion: undo.motion, from: undo.from, received: undo.received, lesson: undo.lesson, target: all[undo.target],
+    }
   } else {
+    // Only a link, code or page has a sender.
+    if (sender) hold(encode(scene))
     const draft = library.drafts.find(x => x.key === selectedKey)
     session = beginScene(scene, sender ?? (draft?.receivedTitle ? { title: draft.receivedTitle } : undefined), draft?.name)
   }
   gesture = null
+  syncMotion()
   if (!undo || wasBlank || !scene.layers.length) editor.reset()
   if (editing) editor.draw(!undo)
   if (!colorOnly) resetPhase()
@@ -466,6 +554,10 @@ function save() {
     input,
     el('p', '', 'This device keeps all masks, drawings and links. Shared codes, links and pages keep only the active mask on each effect.'),
     el('small', '', 'Your title stays here unless you share it. Moving paint and trails start fresh.'),
+    // The Mac app and Home Screen apps keep their own storage.
+    ...(native || matchMedia('(display-mode: standalone)').matches
+      ? []
+      : [el('small', '', 'Browsers can clear saved scenes. Copy the code from Share to keep the active scene.')]),
     box(
       'spread',
       button('Cancel', () => dialog.close()),
@@ -501,7 +593,6 @@ function accept(s: Scene, start: number, title?: string) {
   wake()
   openInvite = !editing
   updateInvite()
-  if (editing && !target) notify('Shared scene opened in Make · Undo to go back')
 }
 
 function browse(group: Playlist = selection, page?: number, query = activeSearch) {
@@ -669,7 +760,7 @@ function shareScene() {
     thumbnail,
     title,
     gpu ? () => {
-      dirty = true
+      repaint = true
       openCapture(art, sound, frozen, shareScene, saveMedia)
     } : undefined,
   )
@@ -699,22 +790,28 @@ function updateInvite() {
     sound.alignDemo(sharedClock)
     openInvite = false
     resetPhase()
-    notify(
+    // The choice stays up. Starting later joins the countdown in progress.
+    if (!gated) notify(
       distance < -1100 ? 'Started ' + Math.floor(-distance / 1000) + 's ago' : 'Go! Start your song',
       1800,
     )
   }
   const text = target
     ? 'Start your song in ' + Math.ceil(distance / 1000) + 's'
-    : (session.received?.title || 'Shared scene') + ' · Try your music'
-  if (text !== displayed) {
-    get('#inviteText').textContent = displayed = text
+    : (session.received?.title || 'Shared scene') + (gated ? '' : ' · Try your music')
+  const line = text + (gated ? ' · May flash or move fast' : '')
+  if (line !== displayed) {
+    get('#inviteText').textContent = displayed = line
   }
-  get('#invite').hidden = !target && !openInvite
-  if (target || openInvite) document.body.classList.remove('sleep')
+  get('#invite').hidden = !target && !openInvite && !gated
+  if (target || openInvite || gated) document.body.classList.remove('sleep')
   if (!target && distance <= 0 && sharedClock) wake()
-  get('#accept').hidden = !!target
-  get('#seeGesture').hidden = !!target || !scene.loop
+  get('#startMotion').hidden = !gated
+  get('#startMotion').textContent = calm ? 'Start calm' : 'Start'
+  get('#startCalm').hidden = !gated || calm
+  get('#dismiss').hidden = gated
+  get('#accept').hidden = !!target || gated
+  get('#seeGesture').hidden = !!target || gated || !scene.loop
 }
 function audioPanel() {
   const l = box('list')
@@ -777,6 +874,7 @@ function audioPanel() {
   ])
 }
 function promptText() {
+  if (gated) return 'Picture paused · Choose how to start'
   if (frozen) return 'Picture frozen · Choose Animate to start'
   if (!scene.layers.length && !editing) return 'Open Make to add a layer'
   if (editing) return scene.loop ? 'Loop playing · Drag to take over' : 'Drag the picture to play'
@@ -856,17 +954,22 @@ sound.onstate = () => {
     if (sharedClock) sound.alignDemo(sharedClock)
     openInvite = false
     updateInvite()
-    resetPhase()
-  } else {
+  }
+  if (sound.active && !resuming) resetPhase()
+  else {
+    // Stopping, or picking up where an interruption left off, keeps the
+    // picture and its clock running.
     origin = clock() - rhythm.seconds
     rhythm.locked = false
   }
+  if (sound.active) resuming = false
 }
-async function play(kind: Source, file?: File) {
+async function play(kind: Source, file?: File, at = 0, resume = false) {
   resumeSource = undefined
+  resuming = resume
   get('#resume').hidden = true
   dialog.close()
-  await sound.play(kind, file)
+  await sound.play(kind, file, at)
   if (document.hidden && sound.live && sound.kind !== 'tab') {
     pauseInput()
     return
@@ -875,13 +978,19 @@ async function play(kind: Source, file?: File) {
     notify('Your device is filtering the mic. Music may sound quieter to Prism.', 5000)
 }
 function freeze() {
+  // Animate is as clear a choice as Start.
+  if (gated) return startMotion()
   frozen = !frozen
   budget.reset()
   timing.show(editing, frozen)
   if (frozen) {
     gesture = null
+    sound.partWave = false
     pin()
-  } else last = performance.now()
+  } else {
+    last = performance.now()
+    parts?.reset()
+  }
   transport()
 }
 get('#freeze').onclick = freeze
@@ -892,6 +1001,7 @@ function record() {
     notify('Loop cancelled')
     return
   }
+  if (gated) return
   if (frozen) freeze()
   const start = clock()
   sharedClock = 0
@@ -1072,10 +1182,26 @@ async function updateScreenLock() {
     lockPending = false
   }
 }
+// Only the hosted page carries this marker. Portable, exported and native
+// players never register a worker. Settings reuses one live status line.
+const hosted = !!document.querySelector('meta[name="prism-offline"]')
+const offlineText: Record<OfflineState, string> = {
+  preparing: 'Preparing for offline use…',
+  ready: 'Ready to use offline',
+  update: 'Update ready · Close every Prism window, then reopen',
+  unavailable: 'Offline use unavailable',
+}
+const offlineStatus = el('small', 'fine', offlineText.preparing)
+offlineStatus.id = 'offlineStatus'
+offlineStatus.setAttribute('role', 'status')
+if (hosted)
+  watchOffline('./offline.js', (state) => {
+    offlineStatus.textContent = offlineText[state]
+  })
 function settings() {
-  const c = choice('Calm motion', 'Reduce speed, music response and highlights', 'sun', () => {
-    calm = !calm
-    dirty = true
+  const c = choice('Calm motion', 'Reduce speed, music response, highlights and sudden changes', 'sun', () => {
+    setCalm(!calm)
+    updateInvite()
     settings()
   })
   pressed(c, calm)
@@ -1141,6 +1267,7 @@ function settings() {
       'B opens presets. In Make, tap the frame time to compare edits. Double tap in Perform or press F for fullscreen. P freezes the picture. M switches modes. In Perform, D toggles Auto and the arrows change scenes. In Make, undo with ⌘Z or Ctrl+Z.',
     ),
     stats,
+    ...(hosted ? [offlineStatus] : []),
   ])
 }
 get('#settings').onclick = settings
@@ -1150,7 +1277,7 @@ function measure() {
   layout.x = area.left + area.width / 2
   layout.y = area.top + area.height / 2
   layout.unit = Math.max(1, Math.min(area.width, area.height * 1.45) / 2.9)
-  dirty = true
+  repaint = true
 }
 let changedInWatch = false
 let touchOverlay = false
@@ -1227,7 +1354,7 @@ function fullscreen() {
   })
 }
 function sleep() {
-  if (!watching || dialog.open || target) return
+  if (!watching || dialog.open || target || gated) return
   clearTimeout(hide)
   art.focus({ preventScroll: true })
   document.body.classList.add('sleep')
@@ -1379,6 +1506,7 @@ function toggleDrift() {
     notify('Pinned · Animation continues')
     return
   }
+  if (gated) return
   if (frozen) freeze()
   drift = true
   wake()
@@ -1429,16 +1557,20 @@ function traverse(offset: number, automatic = false) {
   updateInvite()
   changeBeat = 0
   driftAt = performance.now()
-  if (dissolve && !reduced()) gpu?.transition()
+  // A held picture has no time to finish a crossfade.
+  if (dissolve && !reduced() && item.code !== waiting) gpu?.transition()
   if (!automatic) retryScene()
   scene = restoreProject(item)!
   const guest = 'receivedTitle' in item && item.receivedTitle ? { title: item.receivedTitle } : undefined
   session = beginScene(scene, guest, selection === 'Drafts' ? item.name : undefined)
   gesture = null
+  const held = gated
+  syncMotion()
   resetPhase()
   dirty = true
   changed(false, false)
-  get('#prompt span').textContent = promptText()
+  if (gated !== held) transport()
+  else get('#prompt span').textContent = promptText()
 }
 get('#prev').onclick = () => traverse(-1)
 get('#next').onclick = () => traverse(1)
@@ -1516,6 +1648,8 @@ art.onpointerdown = (e) => {
     )
     return
   }
+  // A stray tap isn't an answer to the motion notice.
+  if (gated) return
   if (frozen) freeze()
   pointerId = e.pointerId
   art.setPointerCapture(e.pointerId)
@@ -1544,21 +1678,22 @@ window.addEventListener('pagehide', () => {
 })
 function pauseInput() {
   resumeSource = sound.kind
+  resumeAt = sound.position
   sound.stop()
-  get('#resume').textContent =
-    (resumeSource === 'demo' || resumeSource === 'file' ? 'Restart ' : 'Resume ') + labels[resumeSource]
+  // Sunroof is a short loop and starts over. A song keeps its place.
+  get('#resume').textContent = (resumeSource === 'demo' ? 'Restart ' : 'Resume ') + labels[resumeSource]
   get('#resume').hidden = false
   wake()
 }
 sound.oninterrupt = pauseInput
 get('#resume').onclick = () => {
-  if (resumeSource) void play(resumeSource)
+  if (resumeSource) void play(resumeSource, undefined, resumeAt, resumeSource !== 'demo')
 }
 document.addEventListener('visibilitychange', () => {
   budget.reset()
   void updateScreenLock()
   if (document.hidden) {
-    parts?.reset()
+    if (!frozen) parts?.reset()
     flush()
     gesture = null
     lift()
@@ -1566,8 +1701,10 @@ document.addEventListener('visibilitychange', () => {
     else if (sound.pending && sound.kind !== 'tab') sound.stop()
     transport()
   } else {
+    // Trails, paint and a frozen picture survive in GPU textures. measure()
+    // presents a frozen one again, in case the browser dropped the canvas.
+    // A lost device still resets in launch().
     last = performance.now()
-    reset = true
     wake()
     measure()
   }
@@ -1587,12 +1724,9 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
-  if (e.target instanceof HTMLSelectElement) return
+  if (e.target instanceof HTMLSelectElement || isTyping(e.target)) return
   if (e.target instanceof HTMLInputElement && e.key.startsWith('Arrow')) return
-  if (
-    e.code === 'Space' &&
-    !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)
-  ) {
+  if (e.code === 'Space' && !isInteractive(e.target)) {
     e.preventDefault()
     get('#play').click()
   }
@@ -1618,7 +1752,7 @@ window.addEventListener('keydown', (e) => {
       wake()
       return
     }
-    if (watching) return
+    if (watching || gated) return
     if (frozen) freeze()
     pointer = [
       Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft'),
@@ -1630,6 +1764,14 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (e.key.startsWith('Arrow') && pointerId === -1) pointer[2] = 0
 })
+// The sound behind the picture on screen. Resizing or editing a frozen
+// picture must not pick up music that kept playing.
+const heardFrame = {
+  levels: sound.bank.values.slice(),
+  spectrum: sound.bank.spectrum.slice(),
+  scope: sound.bank.scope.slice(),
+  side: sound.bank.side.slice(),
+}
 let lastMeter = 0
 function paintMeter() {
   const s = sound.bank.spectrum
@@ -1684,7 +1826,27 @@ function frame(time: number) {
     if (!document.body.classList.contains('sleep')) paintMeter()
     lastMeter = now
   }
+  if (gpu && repaint && frozen && !reset && !dirty) {
+    try {
+      if (gpu.present(budget.quality)) captureFrame()
+      else dirty = true
+    } catch (e) {
+      console.error(e)
+      recover('Couldn’t show this picture.')
+      return
+    }
+    repaint = false
+  }
   if (gpu && (!frozen || reset || dirty)) {
+    // A frozen picture answers edits and resizing, but its smoothing, touch
+    // and sound hold still. A new scene still needs its first step.
+    const still = frozen && !reset
+    if (!still) {
+      heardFrame.levels.set(raw)
+      heardFrame.spectrum.set(sound.bank.spectrum)
+      heardFrame.scope.set(sound.bank.scope)
+      heardFrame.side.set(sound.bank.side)
+    }
     if (!frozen) {
       const seconds = sharedClock
         ? sound.active && sound.builtIn
@@ -1694,25 +1856,27 @@ function frame(time: number) {
       const follow = scene.autoTempo && sound.active && !sound.builtIn && !gesture
       rhythm.update(Math.max(0, seconds), follow ? sound.bank : undefined)
     }
-    // Live input temporarily overrides playback. Keep the loop on the song's
-    // clock so releasing a drag rejoins it in time without writing an edit.
-    const path = sample(scene.loop, (rhythm.beats % 16) / 16)
-    const goal = pointer[2] || gesture ? pointer : [(path[0] - 0.5) * 3.2, (path[1] - 0.5) * 2, path[2]]
-    if (!held && goal[2]) {
-      touch[0] = goal[0]
-      touch[1] = goal[1]
-      ring(goal[0], goal[1])
+    if (!still) {
+      // Live input temporarily overrides playback. Keep the loop on the song's
+      // clock so releasing a drag rejoins it in time without writing an edit.
+      const path = sample(scene.loop, (rhythm.beats % 16) / 16)
+      const goal = pointer[2] || gesture ? pointer : [(path[0] - 0.5) * 3.2, (path[1] - 0.5) * 2, path[2]]
+      if (!held && goal[2]) {
+        touch[0] = goal[0]
+        touch[1] = goal[1]
+        ring(goal[0], goal[1])
+      }
+      held = !!goal[2]
+      if (!frozen) {
+        ripple[2] = Math.min(2, ripple[2] + dt)
+        for (const r of olderRipples) r[2] += dt
+        while (olderRipples.length && olderRipples.at(-1)![2] > 1.2) olderRipples.pop()
+      }
+      for (let j = 0; j < 3; j++)
+        if (j === 2 || goal[2])
+          touch[j] += (goal[j] - touch[j]) * (1 - Math.exp(-dt / (goal[2] ? 0.028 : 0.115)))
+      if (!goal[2] && touch[2] < 0.001) touch[2] = 0
     }
-    held = !!goal[2]
-    if (!frozen) {
-      ripple[2] = Math.min(2, ripple[2] + dt)
-      for (const r of olderRipples) r[2] += dt
-      while (olderRipples.length && olderRipples.at(-1)![2] > 1.2) olderRipples.pop()
-    }
-    for (let j = 0; j < 3; j++)
-      if (j === 2 || goal[2])
-        touch[j] += (goal[j] - touch[j]) * (1 - Math.exp(-dt / (goal[2] ? 0.028 : 0.115)))
-    if (!goal[2] && touch[2] < 0.001) touch[2] = 0
     const displayed = editor.displayed(scene)
     const need =
       !frozen &&
@@ -1721,26 +1885,28 @@ function frame(time: number) {
         displayed.lfos.some((l) => l.on && isPart(l.trigger)) ||
         displayed.master.some(usesParts) ||
         displayed.layers.some((l) => l.source.on && (usesParts(l.source) || l.fx.some(usesParts))))
-    let waveMask = 0
-    if (need)
-      for (const { source } of displayed.layers)
-        if (source.on && source.id === 2 && waveFeed(source.feed))
-          waveMask |= 1 << drawingPart(source.feed)
-    sound.partWave = waveMask !== 0
-    if (need && (!parts || detail !== editor.detail)) {
-      detail = editor.detail
-      parts = detail ? new Instruments(detailedModel, 96) : new Instruments(encodedModel)
+    if (!still) {
+      let waveMask = 0
+      if (need)
+        for (const { source } of displayed.layers)
+          if (source.on && source.id === 2 && waveFeed(source.feed))
+            waveMask |= 1 << drawingPart(source.feed)
+      sound.partWave = waveMask !== 0
+      if (need && (!parts || detail !== editor.detail)) {
+        detail = editor.detail
+        parts = detail ? new Instruments(detailedModel, 96) : new Instruments(encodedModel)
+      }
+      if (parts) parts.waveMask = waveMask
+      if (need !== listening) {
+        listening = need
+        parts?.reset()
+      }
+      if (listening && !sound.fresh) parts?.reset()
     }
-    if (parts) parts.waveMask = waveMask
-    if (need !== listening) {
-      listening = need
-      parts?.reset()
-    }
-    if (listening && !sound.fresh) parts?.reset()
     const knobs = mod.update(
       displayed,
-      raw,
-      dt,
+      heardFrame.levels,
+      still ? 0 : dt,
       rhythm.beats,
       touch,
       calm,
@@ -1764,9 +1930,9 @@ function frame(time: number) {
         touch,
         [ripple, ...olderRipples],
         reset,
-        sound.bank.spectrum,
-        sound.bank.scope,
-        sound.bank.side,
+        heardFrame.spectrum,
+        heardFrame.scope,
+        heardFrame.side,
         budget.quality,
         calm,
         mod.response,
@@ -1790,10 +1956,18 @@ function frame(time: number) {
             accept(original.scene, 0, original.title)
           }, 'reset'))
         }
+      } else if (!recall('prism.motion') && !calm && !gated && get('#notice').hidden) {
+        // Once per device. Settings keeps the same choice.
+        remember('prism.motion', 'full')
+        notify('Prism can flash and move fast.', 12000)
+        get('#notice').append(button('Use Calm motion', () => {
+          setCalm(true)
+          notify('Calm motion is on. Change it in Settings.')
+        }, 'sun'))
       }
     }
     if (failures && (stable += dt) >= 60) failures = 0
-    reset = dirty = false
+    reset = dirty = repaint = false
   }
   if (gpu && dialog.open) {
     try {
@@ -1884,6 +2058,7 @@ async function launch() {
     else graphicsError(message, !!navigator.gpu)
   }
 }
+syncMotion()
 changed(false, !!incoming)
 mode(!scene.layers.length && !incoming)
 resetPhase()

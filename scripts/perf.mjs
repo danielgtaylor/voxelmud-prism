@@ -87,7 +87,10 @@ try {
   for (const { name, scene } of scenes) {
     await p.evaluate((code) => (location.hash = code), encode(scene))
     await p.waitForSelector('#invite')
-    await p.evaluate(() => document.querySelector('#dismiss').click())
+    await p.evaluate(() => {
+      document.querySelector('#startMotion').click()
+      document.querySelector('#dismiss').click()
+    })
     await p.evaluate(() => document.querySelector('#art').click())
     await p.waitForTimeout(scene === fullCloud ? 2600 : 480)
     const record = await p.evaluate(

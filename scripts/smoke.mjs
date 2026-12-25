@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { decode, BOUNCE } from '../src/rack.ts'
+import { decode, encode, BOUNCE } from '../src/rack.ts'
 import { studies } from '../src/presets.ts'
 mkdirSync('build/qa', { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -58,6 +58,13 @@ try {
     assert.ok(offsets.length && offsets.every((offset) => Math.abs(offset) < 1), 'centered slider text')
   }
   await checkRails()
+  // Space opens a focused section and leaves the music alone.
+  const section = p.locator('#editor details:visible').first()
+  const wasOpen = await section.evaluate((e) => e.open)
+  await section.locator('summary').first().press('Space')
+  assert.notEqual(await section.evaluate((e) => e.open), wasOpen)
+  assert.equal(await p.getAttribute('#play', 'aria-label'), 'Stop Sunroof')
+  await section.locator('summary').first().press('Space')
   // A swipe that starts on a slider should scroll without editing.
   const touch = await p.context().newCDPSession(p)
   const knob = p.locator('#knob-1')
@@ -197,9 +204,76 @@ try {
   assert(await p.evaluate(() => document.body.scrollWidth === innerWidth))
   await p.goto(url + '#' + code)
   await p.waitForSelector('.editing #studio')
+  // Received scenes hold still, even across a tap or an undo, until Start.
+  const motion = () => p.getAttribute('#freeze', 'aria-label')
+  await p.waitForSelector('#startMotion')
+  assert(await p.isVisible('#startCalm'))
+  assert.equal(await motion(), 'Animate picture')
+  await click('#undo')
+  assert.equal(await motion(), 'Freeze picture')
+  await click('#redo')
+  assert.equal(await motion(), 'Animate picture')
+  await click('#startMotion')
+  assert.equal(await motion(), 'Freeze picture')
   await p.waitForSelector('#notice:has-text("Shared scene")')
   await click('#share')
   assert.equal(await p.inputValue('textarea'), link)
+  // Switching apps must bring back exactly the picture that was frozen.
+  const still = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  still.on('pageerror', (e) => errors.push(e.message))
+  still.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  still.setDefaultTimeout(6000)
+  await still.goto(url + '#' + encode(studies[0].scene))
+  await still.waitForSelector('body[data-drawn] #startCalm')
+  await still.click('#startCalm')
+  await still.waitForTimeout(900)
+  await still.click('#freeze')
+  await still.waitForSelector('#notice', { state: 'hidden' })
+  await still.waitForTimeout(400)
+  const picture = () => {
+    const { width, height } = still.viewportSize()
+    return still.screenshot({
+      clip: { x: (width - 340) / 2, y: (height - 380) / 2, width: 340, height: 380 },
+    })
+  }
+  const switchApps = async () => {
+    await still.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await still.waitForTimeout(100)
+    await still.evaluate(() => {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await still.waitForTimeout(500)
+  }
+  const checkStill = async (label) => {
+    const before = await picture()
+    await still.waitForTimeout(400)
+    assert(before.equals(await picture()), label + ' holds still')
+    for (let i = 1; i <= 4; i++) {
+      await switchApps()
+      assert(before.equals(await picture()), label + ' survives return ' + i)
+    }
+    assert.equal(await still.getAttribute('#freeze', 'aria-label'), 'Animate picture')
+  }
+  await checkStill('frozen picture')
+  // A real resize still redraws, then holds just as firmly.
+  await still.setViewportSize({ width: 500, height: 700 })
+  await still.waitForFunction(() => {
+    const art = document.querySelector('#art')
+    return Math.abs(art.width / art.height - 500 / 700) < 0.01
+  })
+  await still.waitForTimeout(400)
+  await checkStill('resized picture')
+  const held = await picture()
+  await still.click('#freeze')
+  await still.waitForTimeout(700)
+  assert(!held.equals(await picture()), 'Animate moves again')
+  await still.close()
   assert.deepEqual(errors, [])
   console.log(
     'Played Sunroof, traced Bounce, changed Tunnel and Scan, opened the Stepper on touch, shared and reopened.',

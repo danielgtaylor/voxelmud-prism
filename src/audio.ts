@@ -1,6 +1,7 @@
 import workletSource from 'virtual:worklet'
 import song from '../media/sunroof.wav?inline'
 import { FeatureBank } from './features.ts'
+import { setAudioSession } from './audioSession.ts'
 export type Source = 'demo' | 'mac' | 'mic' | 'file' | 'tab'
 type Bridge = { postMessage: (message: string) => Promise<boolean> }
 const handlers = (window as { webkit?: { messageHandlers?: { prismAudio?: Bridge; prismShare?: Bridge } } })
@@ -27,6 +28,8 @@ export class Sound {
   private media?: HTMLAudioElement
   private buffer?: AudioBuffer
   private serial = 0
+  // Where a refused resume should pick up on the next Play.
+  private cue = 0
   private sourceLife = new AbortController()
   private start = 0
   private last = 0
@@ -179,6 +182,10 @@ export class Sound {
       },
     }
   }
+  // Read before stop(), which releases the media element.
+  get position() {
+    return this.media?.currentTime ?? 0
+  }
   get time() {
     if (!this.active) return 0
     if (this.builtIn && this.ctx) return Math.max(0, this.ctx.currentTime - this.start)
@@ -220,6 +227,7 @@ export class Sound {
     this.latched.fill(0)
     this.sampleTime = this.last = this.packet = 0
     if (suspend && this.ctx && this.ctx.state !== 'closed') void this.ctx.suspend().catch(() => {})
+    if (suspend) setAudioSession('auto')
     if (this.live || clear) {
       this.kind = 'demo'
       this.file = undefined
@@ -237,8 +245,15 @@ export class Sound {
     }
     return this.ctx
   }
-  async play(kind: Source, file?: File) {
+  async play(kind: Source, file?: File, from = 0) {
+    const at = from || (kind === 'file' && !file ? this.cue : 0)
+    this.cue = 0
     this.stop(kind !== this.kind, kind === 'mac')
+    // Set this before opening the output or asking for the mic. Safari
+    // refuses the mic while the session is still limited to playback.
+    setAudioSession(
+      kind === 'mic' ? 'play-and-record' : kind === 'file' || kind === 'demo' ? 'playback' : 'auto',
+    )
     const id = this.serial
     this.kind = kind
     this.pending = true
@@ -311,6 +326,16 @@ export class Sound {
             const el = (this.media = new Audio())
             el.loop = true
             el.onerror = () => fail('Couldn’t play that track. Try a local MP3 or WAV.')
+            // Seek once the length is known, before the first sample. Waiting
+            // to call play() instead could outlive the tap that allows it.
+            if (at > 0)
+              el.addEventListener(
+                'loadedmetadata',
+                () => {
+                  if (this.media === el) el.currentTime = at
+                },
+                { once: true },
+              )
             el.src = URL.createObjectURL(this.file)
             this.input = ctx.createMediaElementSource(el)
             this.input.connect(a)
@@ -341,6 +366,16 @@ export class Sound {
     } catch (e) {
       if (kind === 'tab' && e instanceof DOMException && e.name === 'NotAllowedError') {
         if (id === this.serial) this.stop(true)
+        return
+      }
+      // The browser wants a fresh tap. Nothing is wrong with the song, so
+      // keep it selected and wait for the user instead of retrying.
+      if ((kind === 'file' || kind === 'demo') && e instanceof DOMException && e.name === 'NotAllowedError') {
+        if (id === this.serial) {
+          this.stop()
+          this.cue = at
+          this.onerror('Tap Play to start ' + (kind === 'file' ? 'your song.' : 'Sunroof.'))
+        }
         return
       }
       fail(

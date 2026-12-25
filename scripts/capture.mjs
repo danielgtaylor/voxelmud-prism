@@ -148,6 +148,37 @@ try {
   await p.click('button:text-is("9:16")')
   await p.click('#captureStart')
   await verify(720, 1280)
+
+  // Touch offers the share sheet. Closing it must not start a download.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  phone.setDefaultTimeout(10000)
+  phone.on('pageerror', e => errors.push(e.message))
+  let downloads = 0
+  phone.on('download', () => downloads++)
+  await phone.addInitScript(() => {
+    window.shares = []
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', { value: async ({ files }) => {
+      window.shares.push(files[0].name)
+      if (window.shares.length > 1) throw new DOMException('Closed', 'AbortError')
+    } })
+  })
+  await phone.goto(pathToFileURL(resolve('build/Prism.html')).href)
+  await phone.waitForSelector('body[data-drawn] #share')
+  await phone.tap('#share')
+  await phone.tap('#captureScene')
+  await phone.waitForSelector('#captureStart:enabled')
+  await phone.tap('#captureStart')
+  await phone.tap('#captureSave')
+  await phone.waitForSelector('#captureStatus:has-text("Shared.")')
+  await phone.tap('#captureSave')
+  await phone.waitForSelector('#captureStatus:has-text("cancelled")')
+  assert.deepEqual(await phone.evaluate(() => window.shares), ['Prism capture.png', 'Prism capture.png'])
+  assert.equal(downloads, 0)
+  const saved = phone.waitForEvent('download')
+  await phone.tap('#captureDownload')
+  await saved
+
   assert.deepEqual(errors, [])
   console.log('Capture checks passed')
 } finally {

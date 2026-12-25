@@ -42,7 +42,67 @@ import { FeatureBank } from '../src/features.ts'
 import { Modulator } from '../src/modulation.ts'
 import { sliderSources } from '../src/sliderSources.ts'
 import { sliderRanges } from '../vmkit/web/linkedSlider.ts'
-import { FrameBudget } from '../src/timing.ts'
+import { FrameBudget, FramePacer } from '../src/timing.ts'
+
+test('recording keeps a steady grid through jitter and never bunches up after a stall', () => {
+  const step = 1000 / 30
+  for (const hz of [30, 60, 120]) {
+    const pacer = new FramePacer()
+    const taken = []
+    for (let i = 1; i <= hz * 4; i++) {
+      const t = (i * 1000) / hz + 2.5 * Math.sin(i * 2.4)
+      if (pacer.ready(t, step)) taken.push(t)
+    }
+    assert(Math.abs(taken.length - 120) <= 1, hz + ' Hz')
+    for (let i = 1; i < taken.length; i++)
+      assert(Math.abs(taken[i] - taken[i - 1] - step) < 6, hz + ' Hz gap')
+  }
+  const pacer = new FramePacer()
+  const taken = []
+  for (let i = 1; i < 240; i++) {
+    const t = (i * 1000) / 120
+    if (t > 500 && t < 905) continue
+    if (pacer.ready(t, step)) taken.push(t)
+  }
+  const gaps = taken.slice(1).map((t, i) => t - taken[i])
+  assert.equal(gaps.filter(g => g > 60).length, 1)
+  assert(gaps.every(g => g >= step / 2 - 6))
+  assert(gaps.filter(g => g < step - 6).length <= 1)
+})
+
+test('Calm softens a fast square wave on Invert but keeps slow links and sliders', () => {
+  const invert = block(15, 0, [50])
+  const s = fresh([layer(block(0), [invert])])
+  Object.assign(s.lfos[0], { shape: 3, free: true, rate: 0, depth: 100, smooth: 0 })
+  Object.assign(invert.routes[0], link(lfoID(0), 100, 0, 0))
+  // A quarter-second cycle, sped up to 8 Hz or slowed to one in 8 seconds.
+  const swing = (calm, speed) => {
+    const mod = new Modulator(), values = []
+    for (let i = 0; i < 1440; i++) {
+      const knobs = mod.update(s, new Float32Array(23), 1 / 60, 0, [0, 0, 0], calm, undefined, false, (i / 60) * speed)
+      if (i >= 480) values.push(knobs.get(invert.routes[0]))
+    }
+    return Math.max(...values) - Math.min(...values)
+  }
+  assert.equal(swing(false, 2), 1)
+  assert(swing(true, 2) < 0.1)
+  assert(swing(true, 1 / 32) > 0.45)
+  const mod = new Modulator()
+  const read = () => mod.update(s, new Float32Array(23), 1 / 60, 0, [0, 0, 0], true).get(invert.routes[0])
+  const before = read()
+  invert.routes[0].base = 20
+  assert(before - read() > 0.25, 'a dragged slider answers at once')
+})
+
+test('a new scene can join the beat of music that is already playing', () => {
+  const clock = new BeatClock()
+  clock.reset(120, 6.5)
+  clock.update(1)
+  assert.equal(clock.beats, 8.5)
+  assert.equal(clock.seconds, 1)
+  clock.reset(120)
+  assert.equal(clock.beats, 0)
+})
 
 test('every preset has a unique, editable and shareable rack', () => {
   assert.deepEqual(decode(encode(fresh([]))), fresh([]))

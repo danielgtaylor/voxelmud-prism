@@ -42,7 +42,10 @@ try {
     await p.goto('about:blank')
     await p.goto(url + '#' + code)
     await p.waitForFunction(() => document.body.dataset.ready, null, { polling: 100, timeout: 7500 })
-    await p.evaluate(() => document.querySelector('#dismiss').click())
+    await p.evaluate(() => {
+      document.querySelector('#startMotion').click()
+      document.querySelector('#dismiss').click()
+    })
     await p.addStyleTag({ content: 'header,#lower,#notice,#invite{display:none!important}' })
     await p.evaluate(() => window.step(28))
   }

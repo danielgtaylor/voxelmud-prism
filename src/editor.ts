@@ -1423,29 +1423,25 @@ export class Editor {
     }
     for (let i = 0; i < count; i++) if (!hiddenControl(b, i)) inside.append(this.knob(i))
     if (source) {
-      if (isPath(b) || isBrush(b) || isParticle(b)) inside.append(this.knob(10))
-      if (isType(b)) inside.append(this.knob(4), this.knob(10))
+      // Whatever is placed here stays out of the disclosure below.
+      const placed = new Set<number>()
+      const place = (...ids: number[]) => {
+        for (const i of ids) {
+          placed.add(i)
+          inside.append(this.knob(i))
+        }
+      }
+      if (isPath(b) || isBrush(b) || isParticle(b)) place(10)
+      if (isType(b)) place(4, 10)
       if (b.id === FLIGHT) {
-        inside.append(
-          this.knob(4),
-          this.knob(13),
-          this.knob(14),
-          this.knob(15),
-          el('h4', '', 'Flight path'),
-          this.knob(10),
-          this.knob(12),
-        )
-        if (!b.motion) inside.append(this.knob(11))
+        place(4, 13, 14, 15)
+        inside.append(el('h4', '', 'Flight path'))
+        place(10, 12)
+        // Fixed cubes suspend this control, so don't offer it at all.
+        if (b.motion) placed.add(11)
+        else place(11)
       } else if (isWatercolor(b)) {
-        inside.append(
-          this.knob(15),
-          this.knob(14),
-          this.knob(13),
-          this.knob(4),
-          this.knob(12),
-          this.knob(10),
-          this.knob(11),
-        )
+        place(15, 14, 13, 4, 12, 10, 11)
         inside.append(
           el('h4', '', 'Brush links'),
           el(
@@ -1454,20 +1450,13 @@ export class Editor {
             'Each brush follows its own links. Try an LFO or another sound. The five colors belong to the whole scene.',
           ),
         )
-        for (let i = paintWells; i < b.routes.length; i++) inside.append(this.knob(i))
-      } else if (isInk(b) || isCloud(b) || isLandscape(b)) inside.append(this.knob(10), this.knob(11))
-      inside.append(this.knob(6))
+        for (let i = paintWells; i < b.routes.length; i++) place(i)
+      } else if (isInk(b) || isCloud(b) || isLandscape(b)) place(10, 11)
+      place(6)
       const more = el('details')
       more.append(el('summary', '', 'Position, color & motion'))
       for (let i = count; i < b.routes.length; i++)
-        if (
-          i !== 6 &&
-          !(b.id === FLIGHT && (i === 4 || i >= 10)) &&
-          !(isType(b) && (i === 4 || i === 10)) &&
-          !((isPath(b) || isBrush(b) || isParticle(b)) && i === 10) &&
-          !(isWatercolor(b) && (i === 4 || i >= 10)) &&
-          !((isInk(b) || isCloud(b) || isLandscape(b)) && i >= 10)
-        ) {
+        if (!placed.has(i)) {
           const r = b.routes[i]
           if (r.band || r.secondary.band) inside.append(this.knob(i))
           else more.append(this.knob(i))

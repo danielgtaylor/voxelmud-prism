@@ -178,6 +178,7 @@ try {
   const storm = encode(studies.find((s) => s.name === 'Storm eye').scene)
   await p.goto('about:blank')
   await p.goto(url + '#' + storm + '!f')
+  await tap('#startMotion')
   await p.waitForSelector('#invite #accept')
   assert.equal(await p.textContent('#accept'), 'Play demo')
   assert.equal(await p.getAttribute('#play', 'aria-label'), 'Play Sunroof')

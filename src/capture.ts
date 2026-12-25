@@ -1,6 +1,7 @@
 import './capture.css'
-import { saveFile, type SaveBridge } from '../vmkit/web/files.ts'
+import { saveFile, shareFile, type SaveBridge } from '../vmkit/web/files.ts'
 import type { Sound } from './audio.ts'
+import { FramePacer } from './timing.ts'
 import { box, button, dialog, el, panel, pressed } from './ui.ts'
 
 // WebGPU presents the canvas at the end of the animation frame. Copy only
@@ -21,6 +22,17 @@ function videoType(audio: boolean) {
     'video/mp4',
     'video/webm',
   ].find((type) => MediaRecorder.isTypeSupported(type))
+}
+
+// On a phone or tablet the share sheet is the way into Photos.
+function touchFile(file: Blob, name: string) {
+  if (!matchMedia('(pointer: coarse)').matches) return
+  try {
+    const item = new File([file], name, { type: file.type })
+    return navigator.canShare?.({ files: [item] }) ? item : undefined
+  } catch {
+    return
+  }
 }
 
 // The recorder owns only its canvas track and the optional file branch.
@@ -111,7 +123,8 @@ export function openCapture(
   const snapshot = frozen ? el('canvas') : undefined
   let snapped = false
   let video = false, aspect = 0
-  let next = 0, lastFrame = 0
+  let lastFrame = 0
+  const pacer = new FramePacer()
   const session = new AbortController()
   const { signal } = session
   let take: AbortController | undefined
@@ -222,16 +235,14 @@ export function openCapture(
     canvas.height = h
     detail.textContent = (aspect ? 'Center crop' : 'Full picture') + ' · ' + w + ' × ' + h
     start.disabled = true
-    next = 0
+    pacer.reset()
     draw = frame
     if (snapped) frame()
   }
   function frame() {
     const now = performance.now()
-    if (now < next || !dialog.open || document.hidden || !root.isConnected) return
-    // Advance in whole intervals to tolerate normal display jitter.
-    const step = 1000 / (take ? 30 : 15)
-    next = now + step - (next ? (now - next) % step : 0)
+    if (!dialog.open || document.hidden || !root.isConnected) return
+    if (!pacer.ready(now, 1000 / (take ? 30 : 15))) return
     try {
       if (snapshot && !snapped) {
         snapshot.width = art.width
@@ -306,7 +317,7 @@ export function openCapture(
           if (status.textContent !== label) status.textContent = label
         }
         const { done, finish } = record(canvas, withAudio ? sound : undefined, s, controller.signal, update)
-        next = 0
+        pacer.reset()
         update(0)
         const cancel = button('Cancel', () => controller.abort('Recording discarded.'))
         const stop = button('Finish now', finish, 'stop', 'primary')
@@ -328,20 +339,46 @@ export function openCapture(
       url = URL.createObjectURL(file)
       const preview = el(video ? 'video' : 'img')
       const ext = file.type.split('/')[1]
-      const save = button('Save ' + ext.toUpperCase(), async () => {
-        save.disabled = true
+      // A local project name may be private even if the clip is public.
+      const name = 'Prism capture.' + ext
+      const shared = nativeSave ? undefined : touchFile(file, name)
+      const download = async (from: HTMLButtonElement) => {
+        from.disabled = true
         try {
-          // A local project name may be private even if the clip is public.
-          await saveFile(file, 'Prism capture.' + ext, nativeSave)
+          await saveFile(file, name, nativeSave)
           if (preview.isConnected) status.textContent = nativeSave ? 'Saved on this device.' : 'Download requested.'
         } catch (e) {
           if (preview.isConnected) status.textContent = e instanceof DOMException && e.name === 'AbortError'
             ? 'Save cancelled.' : 'Couldn’t save the file. Try again.'
         } finally {
-          save.disabled = false
+          from.disabled = false
         }
-      }, 'download', 'primary')
+      }
+      const share = async (item: File) => {
+        save.disabled = true
+        // Never turn a closed share sheet into a download. That button is
+        // right beside this one.
+        const result = await shareFile(item)
+        save.disabled = false
+        if (preview.isConnected) status.textContent = {
+          done: 'Shared.',
+          cancelled: 'Share cancelled.',
+          tap: 'Tap Share again, or choose Download.',
+          download: 'Couldn’t open sharing. Choose Download instead.',
+        }[result]
+      }
+      const save = button(
+        (shared ? 'Share ' : 'Save ') + ext.toUpperCase(),
+        () => {
+          if (shared) void share(shared)
+          else void download(save)
+        },
+        shared ? 'share' : 'download',
+        'primary',
+      )
       save.id = 'captureSave'
+      const fallback = button('Download', () => { void download(fallback) }, 'download')
+      fallback.id = 'captureDownload'
       preview.id = 'capturePreview'
       preview.setAttribute('aria-label', 'Capture preview')
       if (preview instanceof HTMLVideoElement) {
@@ -363,7 +400,7 @@ export function openCapture(
       preview.src = url
       stage.replaceChildren(preview)
       status.textContent = withAudio ? 'Preview muted. Unmute the video to check its sound.' : 'Ready to save.'
-      actions.replaceChildren(again, save)
+      actions.replaceChildren(again, ...(shared ? [fallback] : []), save)
       save.focus()
     } catch (e) {
       if (!signal.aborted) {

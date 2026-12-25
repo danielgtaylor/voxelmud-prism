@@ -479,6 +479,35 @@ async function initialize(
         dissolve.fade = 0
         previous = undefined
       },
+      // Show the finished picture again. Nothing in the scene is simulated
+      // or resampled, so any number of repeats gives the same pixels.
+      present(target: GPUCanvasContext) {
+        if (!previous) return false
+        const f = data.subarray(0, frameLength)
+        f.fill(0, knobOffset)
+        f[451] = dissolve.fade
+        f[452] = w
+        f[453] = h
+        device.queue.writeBuffer(uniform, 0, data, 0, frameLength)
+        const encoder = device.createCommandEncoder()
+        const p = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: target.getCurrentTexture().createView(),
+              loadOp: 'clear',
+              storeOp: 'store',
+              clearValue: [0, 0, 0, 1],
+            },
+          ],
+        })
+        p.setPipeline(present)
+        p.setBindGroup(0, previous.group, [0])
+        p.setBindGroup(1, (dissolve.still ?? empty).extra)
+        p.draw(3)
+        p.end()
+        device.queue.submit([encoder.finish()])
+        return true
+      },
       dispose(resize = false) {
         depth?.destroy()
         clouds?.tex.destroy()
@@ -565,6 +594,10 @@ async function initialize(
             if (id === 36) a[1] *= 0.35
             if (id === 38) a[5] *= 0.55
             if (id === 12 || id === 30) a[0] *= 0.62
+            // Rays and RGB split amplify every bright edge that moves below
+            // them. Shockwave adds a bright ring on each hit.
+            if (id === 17 || id === 22) a[0] *= 0.5
+            if (id === 28) a[4] *= 0.5
           }
           const advance = rate * (dt + (reset ? time : 0))
           const phase = (reset ? 0 : (phases.get(b) ?? 0)) + advance
@@ -1090,8 +1123,19 @@ async function initialize(
   }
   const dummy = new Knobs()
   let lastSizeChange = 0
+  function size(quality: number) {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    const dpr = min(devicePixelRatio, Math.sqrt(1_750_000 / max(1, w * h))) * clamp(quality, 0.4, 1)
+    return [max(1, Math.round(w * dpr)), max(1, Math.round(h * dpr))]
+  }
   return {
     lost: device.lost,
+    // False means there is no finished picture at this size. Render one.
+    present(quality: number) {
+      const [width, height] = size(quality)
+      return !!main && main.w === width && main.h === height && main.present(ctx)
+    },
     clearWaves(b: Block) {
       live.fronts.delete(b)
       sent.delete(b)
@@ -1162,11 +1206,7 @@ async function initialize(
       sample?: Sample,
       parts?: Instruments,
     ) {
-      const w = canvas.clientWidth,
-        h = canvas.clientHeight
-      const dpr = min(devicePixelRatio, Math.sqrt(1_750_000 / max(1, w * h))) * clamp(quality, 0.4, 1)
-      const width = max(1, Math.round(w * dpr)),
-        height = max(1, Math.round(h * dpr))
+      const [width, height] = size(quality)
       if (
         !main ||
         ((main.w !== width || main.h !== height) &&

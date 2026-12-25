@@ -25,6 +25,11 @@ const html = inlinePage(singleEntry(output), {
 })
 if (!html.includes('id="portable"') || !html.includes('<html lang="en">'))
   throw Error('Portable template missing')
+// Only the hosted page may register a worker. The app looks for this marker.
+const marker = '<meta name="prism-offline" content="true">'
+const shell = Buffer.from(/ data-shell="([^"]+)"/.exec(html)[1], 'base64').toString()
+if ([html, shell].some((page) => page.includes('<meta name="prism-offline"')))
+  throw Error('Portable page contains the hosted offline marker')
 mkdirSync('build', { recursive: true })
 writeFileSync('build/Prism.html', html)
 writeFileSync('build/Notices.txt', notices)
@@ -39,7 +44,7 @@ const installed = html.replace(
 <link rel="icon" href="./prism.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('./offline.js').catch(()=>{})</script></head>`,
+${marker}</head>`,
 )
 const manifest = JSON.stringify(
   {

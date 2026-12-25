@@ -15,6 +15,7 @@ async function open(width, height, hasTouch = false, initial = studies.find(s =>
   p.setDefaultTimeout(7000)
   await p.goto(url + '#' + encode(initial))
   await p.waitForSelector('body[data-drawn] #make')
+  await p.click('#startMotion')
   await p.click('#make')
   return p
 }

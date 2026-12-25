@@ -2431,14 +2431,14 @@ body:has(#readout:not([hidden])) #notice,
   color: var(--lime);
   font-size: 14px;
 }
-.editing #notice {
+.editing :is(#notice, #invite) {
   top: calc(var(--bar) + 45px);
   left: calc((100% - var(--s) - var(--side) - 12px) / 2);
   max-width: calc(95% - var(--side));
 }
 @media (max-width: 699px), (orientation: portrait) and (max-width: 1100px) {
   #readout,
-  .editing #notice {
+  .editing :is(#notice, #invite) {
     max-width: 94%;
     left: 50%;
   }
@@ -2448,7 +2448,7 @@ body:has(#readout:not([hidden])) #notice,
 }
 @media (max-height: 480px) {
   #readout,
-  .editing #notice {
+  .editing :is(#notice, #invite) {
     left: 27%;
     max-width: 50%;
   }
@@ -3068,7 +3068,7 @@ body[data-drawn] #opening, body:has(#error:not([hidden])) #opening, .watching.sl
 #prompt {max-width: 96vw; text-align: center; white-space: normal}
 #invite {flex-wrap: wrap; justify-content: center}
 #inviteText {overflow-wrap: anywhere}
-#seeGesture {color:var(--lime); font-size:14px}
+:is(#seeGesture, #startCalm) {color:var(--lime); font-size:14px}
 .tile .draftTime {
   display: block;
   font-size: 11px;

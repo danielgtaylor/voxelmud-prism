@@ -62,8 +62,10 @@ export class BeatClock {
   beats = 0
   bpm = 122
   locked = false
-  reset(bpm: number) {
-    this.seconds = this.beats = 0
+  // A new scene can join music that is already on a known beat.
+  reset(bpm: number, beats = 0) {
+    this.seconds = 0
+    this.beats = beats
     this.bpm = bpm
     this.locked = false
   }

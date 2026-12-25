@@ -127,6 +127,28 @@ export class FrameBudget {
   }
 }
 
+// Pick display frames for a slower recording. Deadlines stay on a fixed grid,
+// and a frame may arrive slightly early so jitter can't push it a whole
+// refresh late. After a stall, skip missed deadlines instead of catching up.
+export class FramePacer {
+  private next = 0
+  reset() {
+    this.next = 0
+  }
+  ready(now: number, step: number) {
+    if (!this.next) {
+      this.next = now + step
+      return true
+    }
+    if (now < this.next - Math.min(6, step / 4)) return false
+    this.next += step
+    // Leave at least half a step before the following deadline.
+    const behind = now + step / 2 - this.next
+    if (behind > 0) this.next += Math.ceil(behind / step) * step
+    return true
+  }
+}
+
 export function frameProbe(device: GPUDevice) {
   const queries = device.features.has('timestamp-query')
     ? device.createQuerySet({ type: 'timestamp', count: 2 })
