@@ -652,6 +652,9 @@ export function sourcePass(b: Block): Pass {
 export const isVolume = (b: Block) => b.id === FLIGHT && (b.mode === 1 || b.mode === 3)
 export const effectPass = (b: Block): Pass => (b.id === 7 && b.mode >= 4 ? 'passage' : 'effect')
 export const usesBlur = (b: Block) => b.id === 16 || b.id === 18 || b.id === 33 || b.id === 35
+// Effects with the same key share a pipeline of their own. Sources get one for
+// each mode.
+export const specialKey = (id: number, mode: number) => id * 32 + (isSource(id) ? mode : 0)
 // Every pass this scene may need, whatever its links and the window size do.
 export function scenePasses(s: Scene) {
   const all = new Set<Pass>(['composite', 'present'])

@@ -26,6 +26,10 @@ struct Frame {
 }
 
 const TAU=6.2831853;
+// A pipeline made for one effect or source fixes these, so the compiler drops
+// the code of all others. Below zero the frame decides.
+override onlyId:i32=-1;
+override onlyMode:i32=-1;
 @group(0) @binding(0) var<uniform> f:Frame;
 @group(0) @binding(1) var last:texture_2d<f32>;
 @group(0) @binding(2) var linearClamp:sampler;
@@ -719,16 +723,17 @@ fn scopeDrawing(p:vec2f,t:f32,kind:i32)->vec3f{
  p-=v*.22*r.w*exp(-sq((length(v)-r.z)*8.));
  }
  let t=f.clock.x;
- let mode=i32(f.op.y);
- let gel=f.op.x==1.&&mode==3;
- let ink=f.op.x==0.&&(mode==2||mode==15);
+ let id=select(onlyId,i32(f.op.x),onlyId<0);
+ let mode=select(onlyMode,i32(f.op.y),onlyMode<0);
+ let gel=id==1&&mode==3;
+ let ink=id==0&&(mode==2||mode==15);
  if(!gel&&!ink){
  let v=p-f.touch.xy;p-=v*f.touch.z*.73*exp(-dot(v,v)*1.75);
  }
  p=rot((.5-f.c.y)*TAU)*(p-vec2f(f.b.w-.5,f.c.x-.5)*f.bounds.zw*2.)/f.shape.x;
  var c=vec3f(0.);
- if(f.op.x==0.){c=field(p,t,mode);}
- else if(f.op.x==1.){c=geometry(p,t,mode);}
+ if(id==0){c=field(p,t,mode);}
+ else if(id==1){c=geometry(p,t,mode);}
  else if(mode>=14){c=typeset(p,t,mode==14);}
  else{c=scopeDrawing(p,t,mode);}
  return vec4f(clamp(c,vec3f(0.),vec3f(4.)),1.);
@@ -756,7 +761,7 @@ fn waveRadius(v:vec2f)->f32{
  return length(v)*(cos(phi)+slope*sin(phi));
 }
 fn processPixel(uv:vec2f,p:vec2f)->vec3f{
- let id=i32(f.op.x);
+ let id=select(onlyId,i32(f.op.x),onlyId<0);
  let a=f.a;let b=f.b;let t=f.clock.x;
  let center=(a.zw-.5)*2.*f.bounds.zw;
  let radius=length(p);

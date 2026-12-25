@@ -30,6 +30,7 @@ import {
   passes,
   removeLFO,
   scenePasses,
+  specialKey,
 } from '../src/rack.ts'
 import { Particles, capacity } from '../src/particles.ts'
 import { FlightPath } from '../src/flight.ts'
@@ -841,4 +842,20 @@ test('a scene knows every shader pass it can need before it is drawn', () => {
   const entries = [...shaders.join('\n').matchAll(/@(?:fragment|compute @workgroup_size\(8,8\))\s*fn (\w+)/g)]
   assert.deepEqual([...used].sort(), entries.map((m) => m[1]).sort())
   assert.deepEqual([...used].sort(), [...passes].sort())
+})
+
+test('each effect and each mode of a source gets a pipeline of its own', () => {
+  const kinds = new Map()
+  catalog.forEach((spec, id) => {
+    for (let mode = 0; mode < Math.max(1, spec.variants.length); mode++) {
+      const kind = isSource(id) ? id + '.' + mode : 'effect ' + id
+      const key = specialKey(id, mode)
+      assert.equal(kinds.get(key) ?? kind, kind)
+      kinds.set(key, kind)
+    }
+  })
+  assert.equal(new Set(kinds.values()).size, kinds.size)
+  // Without these the browser refuses the pipelines, and only the speed is lost.
+  const stage = readFileSync(new URL('../src/stage.wgsl', import.meta.url), 'utf8')
+  for (const name of ['onlyId', 'onlyMode']) assert.ok(stage.includes('override ' + name + ':i32=-1;'))
 })

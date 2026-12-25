@@ -3,7 +3,7 @@ import { loadPigment, Watercolor } from './watercolor.ts'
 import { Particles, capacity, particleStride } from './particles.ts'
 import { WaveRows, columns, rows } from './rows.ts'
 import type { Instruments } from './instruments.ts'
-import { pipelines, usesDepth } from './pipelines.ts'
+import { frameLength, pipelines, usesDepth } from './pipelines.ts'
 import { bendTrack, ringCount } from './track.ts'
 import { frameProbe, type Sample } from './timing.ts'
 import { PathClock } from './clocks.ts'
@@ -41,8 +41,7 @@ const colorOffset = 40,
   bodyOffset = 60,
   binsOffset = 100,
   waveOffset = 164,
-  rippleOffset = 292,
-  frameLength = 512
+  rippleOffset = 292
 // Circle, two lines, square, pentagon, star, triangle, hexagon.
 const waveExtent = [1, 1, 1, 1, 1 / Math.cos(Math.PI / 5), 2, 2, 1 / Math.cos(Math.PI / 6)]
 const silentSpectrum = new Float32Array(64)
@@ -637,7 +636,7 @@ async function initialize(
               },
             ],
           })
-          p.setPipeline(shaders.render(pass))
+          p.setPipeline(preview ? shaders.render(pass) : shaders.render(pass, f[opOffset], f[449]))
           p.setBindGroup(0, first.group, [f.byteOffset])
           p.setBindGroup(1, second.extra)
           if (emitter) {

@@ -2,7 +2,7 @@ import stage from './stage.wgsl?raw'
 import fields from './fields.wgsl?raw'
 import flight from './flight.wgsl?raw'
 import { particleStride } from './particles.ts'
-import { passes, scenePasses, type Pass, type Scene } from './rack.ts'
+import { passes, scenePasses, specialKey, type Pass, type Scene } from './rack.ts'
 
 const vertexEntry: Partial<Record<Pass, string>> = {
   finishFlight: 'buildFlight',
@@ -15,6 +15,8 @@ const vertexEntry: Partial<Record<Pass, string>> = {
   xyTrace: 'segment',
   stamp: 'brush',
 }
+// Numbers in Frame, the uniform block in stage.wgsl.
+export const frameLength = 512
 export const usesDepth = (pass: Pass) =>
   pass === 'passage' || pass === 'land' || pass === 'building' || pass === 'finishFlight'
 
@@ -41,6 +43,14 @@ function reach(...names: string[]) {
     for (const word of parts.get(name)!.match(/[a-z]\w*/gi)!) if (parts.has(word)) found.add(word)
   return Array.from(found, (name) => parts.get(name)).join('\n')
 }
+
+// Shader constants that leave a pipeline with a single effect or source.
+type Only = Record<string, number>
+type Special = { name: Pass; only: Only; missed: number; seen: number; pipeline?: GPURenderPipeline }
+// Draws before a special pipeline is built, and how many are kept. A scene has
+// at most 28 blocks.
+const patience = 90,
+  maxSpecials = 48
 
 function workshop(device: GPUDevice, format: GPUTextureFormat) {
   const vis = GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE
@@ -69,7 +79,7 @@ function workshop(device: GPUDevice, format: GPUTextureFormat) {
     layout: inkLayout,
     compute: { module: device.createShaderModule({ code: reach('advect') }), entryPoint: 'advect' },
   })
-  function render(entryPoint: Pass): GPURenderPipelineDescriptor {
+  function render(entryPoint: Pass, only?: Only): GPURenderPipelineDescriptor {
     const vertex = vertexEntry[entryPoint] ?? 'vertex'
     const module = device.createShaderModule({ code: reach(vertex, entryPoint), label: entryPoint })
     const strip = entryPoint === 'passage' || entryPoint === 'land' || entryPoint === 'fiber'
@@ -100,6 +110,7 @@ function workshop(device: GPUDevice, format: GPUTextureFormat) {
       fragment: {
         module,
         entryPoint,
+        constants: only,
         targets: [
           {
             format: entryPoint === 'present' ? format : 'rgba16float',
@@ -120,11 +131,43 @@ function workshop(device: GPUDevice, format: GPUTextureFormat) {
       },
     }
   }
-  const build = (name: Pass) =>
+  const build = (name: Pass, only?: Only) =>
     name === 'advect'
       ? device.createComputePipelineAsync(compute())
-      : device.createRenderPipelineAsync(render(name))
-  return { layouts: { base, aux, write }, render, compute, build }
+      : device.createRenderPipelineAsync(render(name, only))
+  // WebKit finishes the work on a pipeline at its first draw. When a helper has
+  // drawn a pixel with it, the page's own device does not pause for that.
+  function prime(pipeline: GPURenderPipeline) {
+    const pixel = (usage: number) =>
+      device.createTexture({ size: [1, 1], format: 'rgba16float', usage }).createView()
+    const image = pixel(GPUTextureUsage.TEXTURE_BINDING)
+    const frame = device.createBuffer({ size: frameLength * 4, usage: GPUBufferUsage.UNIFORM })
+    const encoder = device.createCommandEncoder()
+    const p = encoder.beginRenderPass({
+      colorAttachments: [
+        { view: pixel(GPUTextureUsage.RENDER_ATTACHMENT), loadOp: 'clear', storeOp: 'store' },
+      ],
+    })
+    p.setPipeline(pipeline)
+    p.setBindGroup(
+      0,
+      device.createBindGroup({
+        layout: base,
+        entries: [
+          { binding: 0, resource: { buffer: frame } },
+          { binding: 1, resource: image },
+          { binding: 2, resource: device.createSampler() },
+        ],
+      }),
+      [0],
+    )
+    p.setBindGroup(1, device.createBindGroup({ layout: aux, entries: [{ binding: 0, resource: image }] }))
+    p.draw(3)
+    p.end()
+    device.queue.submit([encoder.finish()])
+    return device.queue.onSubmittedWorkDone()
+  }
+  return { layouts: { base, aux, write }, render, compute, build, prime }
 }
 
 // A second device. WebKit runs the devices of one page on one queue, so this
@@ -140,7 +183,7 @@ async function hire(format: GPUTextureFormat) {
       device.destroy()
       frame.remove()
     }
-    return { build: workshop(device, format).build, leave }
+    return { ...workshop(device, format), leave }
   } catch {
     // Without it, pictures pause while the page's own device builds.
     frame.remove()
@@ -200,11 +243,57 @@ export async function pipelines(device: GPUDevice, format: GPUTextureFormat, fir
       fail()
     })
   })
+  // The general effect and source pipelines carry the code of every kind. A
+  // special one draws a single kind, the same way but faster. The general one
+  // fills in until a helper has built it.
+  const specials = new Map<number, Special>()
+  // Stays true when there is no helper, a build is slow or anything fails. Then
+  // the general pipelines go on drawing until the next launch, on purpose.
+  let tailoring = false
+  async function tailor() {
+    tailoring = true
+    const helper = await hire(format)
+    // Not worth a pause, so never build without the helper.
+    if (!helper) return
+    const due = (s: Special) =>
+      !s.pipeline && s.missed >= patience && performance.now() - s.seen < 1000
+    try {
+      for (let s; !stopped && (s = [...specials.values()].find(due)); ) {
+        await helper.prime((await helper.build(s.name, s.only)) as GPURenderPipeline)
+        const start = performance.now()
+        s.pipeline = (await shop.build(s.name, s.only)) as GPURenderPipeline
+        // The helper's work was not shared, and the picture stood still.
+        if (performance.now() - start > 150) return
+        const kept = [...specials].filter(([, s]) => s.pipeline)
+        if (kept.length > maxSpecials)
+          specials.delete(kept.reduce((a, b) => (b[1].seen < a[1].seen ? b : a))[0])
+      }
+      tailoring = false
+    } catch (e) {
+      if (!stopped) console.warn(e)
+    } finally {
+      helper.leave()
+    }
+  }
+  function special(name: Pass, id: number, mode: number) {
+    if (left.length || (name !== 'effect' && name !== 'generate')) return
+    const key = specialKey(id, mode)
+    let s = specials.get(key)
+    if (!s) {
+      const only: Only = name === 'effect' ? { onlyId: id } : { onlyId: id, onlyMode: mode }
+      specials.set(key, (s = { name, only, missed: 0, seen: 0 }))
+    }
+    s.seen = performance.now()
+    if (!s.pipeline && ++s.missed >= patience && !tailoring) void tailor()
+    return s.pipeline
+  }
   return {
     layouts: shop.layouts,
     // A pass failed after the opening. Other scenes would wait for ever.
     failed,
-    render: (name: Pass) => built.get(name)!,
+    // Previews leave out what they draw and get the general pipeline.
+    render: (name: Pass, id = -1, mode = 0) =>
+      (id < 0 ? undefined : special(name, id, mode)) ?? built.get(name)!,
     get advect() {
       return advect
     },
