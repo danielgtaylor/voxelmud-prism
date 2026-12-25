@@ -3,8 +3,9 @@ import { WindowFFT } from './features.ts'
 // One frequency map for visual traces and continuous audio reconstruction.
 class PartFFT {
   protected fft: WindowFFT
-  protected re: Float32Array
-  private im: Float32Array
+  protected wave: Float32Array
+  private re: Float64Array
+  private im: Float64Array
   private band: Int16Array
   private frac: Float32Array
   private gains: Float32Array
@@ -14,8 +15,9 @@ class PartFFT {
     this.rate = rate
     const n = (this.size = rate > 64000 ? 4096 : 2048)
     this.fft = new WindowFFT(n)
-    this.re = new Float32Array(n)
-    this.im = new Float32Array(n)
+    this.wave = new Float32Array(n)
+    this.re = new Float64Array(n / 2)
+    this.im = new Float64Array(n / 2)
     this.gains = new Float32Array(n / 2 + 1)
     this.band = new Int16Array(n / 2 + 1)
     this.frac = new Float32Array(n / 2 + 1)
@@ -33,7 +35,7 @@ class PartFFT {
       this.gains[k] =
         b < 0 ? +(p === 5) : masks[j] + (this.frac[k] ? this.frac[k] * (masks[j + 1] - masks[j]) : 0)
     }
-    this.fft.inverse(this.gains, this.re, this.im)
+    this.fft.inverse(this.gains, this.wave, this.re, this.im)
   }
 }
 
@@ -61,7 +63,7 @@ export class PartScope extends PartFFT {
         distance = n / 12
       for (let i = Math.ceil((n * 5) / 12); i < (n * 7) / 12; i++) {
         const d = Math.abs(i - n / 2)
-        if (d < distance && this.re[i - 1] <= 0 && this.re[i] > 0) {
+        if (d < distance && this.wave[i - 1] <= 0 && this.wave[i] > 0) {
           center = i
           distance = d
         }
@@ -70,7 +72,7 @@ export class PartScope extends PartFFT {
       const gain = (Math.min(160, 0.27 / Math.sqrt(peak * 6.57 + 1e-12)) * Math.sqrt(scores[p])) / stride
       for (let i = 0, start = center - n / 4; i < 128; i++) {
         let sum = 0
-        for (let j = 0; j < stride; j++, start++) sum += this.re[start] / this.fft.window(start)
+        for (let j = 0; j < stride; j++, start++) sum += this.wave[start] / this.fft.window(start)
         trace[i] = Math.max(-1, Math.min(1, sum * gain))
       }
     }
@@ -113,7 +115,7 @@ export class StemBank extends PartFFT {
       for (let i = 0; i < hop; i++) out[i] = this.norm[i] > 0.001 ? mix[i] / this.norm[i] : 0
       mix.copyWithin(0, hop)
       mix.fill(0, n - hop)
-      for (let i = 0; i < n; i++) mix[i] += this.re[i] * fft.window(i)
+      for (let i = 0; i < n; i++) mix[i] += this.wave[i] * fft.window(i)
     }
     this.norm.copyWithin(0, hop)
     this.norm.fill(0, n - hop)

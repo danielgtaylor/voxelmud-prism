@@ -31,74 +31,146 @@ const follow = (x: number, y: number, dt: number, seconds: number) =>
 const sample = (x: number) => (Number.isFinite(x) ? Math.min(4, Math.max(-4, x)) : 0)
 
 // Same periodic Blackman window and 1/N magnitude normalization as a Web
-// Audio AnalyserNode at zero smoothing. Reuse the twiddles and scratch arrays.
+// Audio AnalyserNode at zero smoothing. Sound is real, so even samples go in as
+// the real part and odd ones as the imaginary part of a transform of half the
+// size, which is then taken apart. Reuse the twiddles and scratch arrays.
 export class WindowFFT {
   readonly power: Float32Array
-  private readonly re: Float32Array
-  private readonly im: Float32Array
-  private readonly win: Float32Array
+  // Bins 0 to n / 2. The upper half of the spectrum would only mirror them.
+  private readonly re: Float64Array
+  private readonly im: Float64Array
+  private readonly win: Float64Array
   private readonly reverse: Uint16Array
-  private readonly cos: Float32Array
-  private readonly sin: Float32Array
+  private readonly cos: Float64Array
+  private readonly sin: Float64Array
 
   constructor(n: number) {
-    this.power = new Float32Array(n / 2)
-    this.re = new Float32Array(n)
-    this.im = new Float32Array(n)
-    this.win = new Float32Array(n)
-    this.reverse = new Uint16Array(n)
-    this.cos = new Float32Array(n / 2)
-    this.sin = new Float32Array(n / 2)
+    const m = n / 2
+    this.power = new Float32Array(m)
+    this.re = new Float64Array(m + 1)
+    this.im = new Float64Array(m + 1)
+    this.win = new Float64Array(n)
+    this.reverse = new Uint16Array(m)
+    this.cos = new Float64Array(n)
+    this.sin = new Float64Array(n)
     for (let i = 0; i < n; ++i) {
       const angle = (TAU * i) / n
       this.win[i] = (0.42 - 0.5 * Math.cos(angle) + 0.08 * Math.cos(2 * angle)) / n
-      this.reverse[i] = (this.reverse[i >> 1] >> 1) | ((i & 1) * (n >> 1))
-      if (i < n / 2) {
-        this.cos[i] = Math.cos(angle)
-        this.sin[i] = -Math.sin(angle)
-      }
+      this.cos[i] = Math.cos(angle)
+      this.sin[i] = -Math.sin(angle)
+      if (i < m) this.reverse[i] = (this.reverse[i >> 1] >> 1) | ((i & 1) * (m >> 1))
     }
   }
 
   transform(wave: ArrayLike<number>) {
-    const { re, im, win, reverse, power } = this
-    const n = win.length
+    const { re, im, win, reverse, power, cos, sin } = this
+    const n = win.length,
+      m = n / 2
     const start = wave.length - n
-    im.fill(0)
-    for (let i = 0; i < n; ++i) re[reverse[i]] = i + start < 0 ? 0 : sample(wave[i + start]) * win[i]
+    for (let i = 0; i < n; i += 2) {
+      const j = reverse[i / 2]
+      re[j] = i + start < 0 ? 0 : sample(wave[i + start]) * win[i]
+      im[j] = i + 1 + start < 0 ? 0 : sample(wave[i + 1 + start]) * win[i + 1]
+    }
     this.fft(re, im)
-    for (let i = 0; i < power.length; ++i) power[i] = re[i] * re[i] + im[i] * im[i]
+    // Bin m is the mirror of bin 0. Each pair k and m - k holds the sum and the
+    // difference of the even and the odd samples' spectra.
+    re[m] = re[0]
+    im[m] = im[0]
+    for (let k = 0; k <= m / 2; ++k) {
+      const l = m - k
+      const evenR = (re[k] + re[l]) / 2,
+        evenI = (im[k] - im[l]) / 2
+      const r = (im[k] + im[l]) / 2,
+        q = (re[l] - re[k]) / 2
+      const oddR = r * cos[k] - q * sin[k],
+        oddI = r * sin[k] + q * cos[k]
+      re[k] = evenR + oddR
+      im[k] = evenI + oddI
+      re[l] = evenR - oddR
+      im[l] = oddI - evenI
+    }
+    for (let i = 0; i < m; ++i) power[i] = re[i] * re[i] + im[i] * im[i]
     return power
   }
 
   // A real mask keeps the mixture phase and Hermitian symmetry. The
-  // analysis window already includes 1/N, so the inverse is unscaled.
-  inverse(mask: Float32Array, re: Float32Array, im: Float32Array) {
-    const n = this.re.length
-    for (let k = 0; k < n; k++) {
-      const gain = mask[Math.min(k, n - k)]
-      re[this.reverse[k]] = this.re[k] * gain
-      im[this.reverse[k]] = -this.im[k] * gain
+  // analysis window already includes 1/N, so the inverse is unscaled. This is
+  // the split in transform backwards, and the conjugate turns the direction.
+  // The caller lends two arrays of n / 2 to work in.
+  inverse(mask: Float32Array, wave: Float32Array, outR: Float64Array, outI: Float64Array) {
+    const { re, im, reverse, cos, sin } = this
+    const m = reverse.length
+    for (let k = 0; k < m; k++) {
+      const l = m - k
+      const kr = re[k] * mask[k],
+        ki = im[k] * mask[k],
+        lr = re[l] * mask[l],
+        li = im[l] * mask[l]
+      const r = kr - lr,
+        q = ki + li
+      outR[reverse[k]] = kr + lr + r * sin[k] - q * cos[k]
+      outI[reverse[k]] = li - ki - r * cos[k] - q * sin[k]
     }
-    this.fft(re, im)
+    this.fft(outR, outI)
+    for (let i = 0; i < m; i++) {
+      wave[2 * i] = outR[i]
+      wave[2 * i + 1] = -outI[i]
+    }
   }
   window(i: number) {
     return this.win[i] * this.win.length
   }
 
-  private fft(re: Float32Array, im: Float32Array) {
-    const { sin, cos } = this,
-      n = re.length
-    for (let half = 1; half < n; half *= 2) {
+  // Two doublings at a time (radix 4), so each point is loaded, multiplied and
+  // stored half as often. An odd number of doublings starts with a single one.
+  private fft(re: Float64Array, im: Float64Array) {
+    const { sin, cos } = this
+    const n = this.reverse.length
+    let half = 1
+    if (Math.log2(n) % 2) {
+      for (let a = 0; a < n; a += 2) {
+        const r = re[a + 1],
+          q = im[a + 1]
+        re[a + 1] = re[a] - r
+        im[a + 1] = im[a] - q
+        re[a] += r
+        im[a] += q
+      }
+      half = 2
+    }
+    for (; half < n; half *= 4) {
       const step = n / (2 * half)
-      for (let k = 0; k < n; k += 2 * half) {
-        for (let i = k, j = 0; i < k + half; ++i, j += step) {
-          const r = re[i + half] * cos[j] - im[i + half] * sin[j]
-          const q = re[i + half] * sin[j] + im[i + half] * cos[j]
-          re[i + half] = re[i] - r
-          im[i + half] = im[i] - q
-          re[i] += r
-          im[i] += q
+      for (let j = 0; j < half; ++j) {
+        const t = j * step
+        const cos1 = cos[t],
+          sin1 = sin[t],
+          cos2 = cos[2 * t],
+          sin2 = sin[2 * t],
+          cos3 = cos[3 * t],
+          sin3 = sin[3 * t]
+        for (let a = j; a < n; a += 4 * half) {
+          const b = a + half,
+            c = b + half,
+            d = c + half
+          const br = re[b] * cos2 - im[b] * sin2,
+            bi = re[b] * sin2 + im[b] * cos2
+          const cr = re[c] * cos1 - im[c] * sin1,
+            ci = re[c] * sin1 + im[c] * cos1
+          const dr = re[d] * cos3 - im[d] * sin3,
+            di = re[d] * sin3 + im[d] * cos3
+          const sumR = re[a] + br,
+            sumI = im[a] + bi,
+            gapR = re[a] - br,
+            gapI = im[a] - bi
+          re[a] = sumR + cr + dr
+          im[a] = sumI + ci + di
+          re[b] = gapR + ci - di
+          im[b] = gapI - cr + dr
+          re[c] = sumR - cr - dr
+          im[c] = sumI - ci - di
+          re[d] = gapR - ci + di
+          im[d] = gapI + cr - dr
         }
       }
     }
@@ -464,13 +536,14 @@ export class FeatureBank {
   private traceGain = 0
   private traceStart = 0
   private traceStride = 1
-  // M/S share the same zero crossing, gain and window, preserving phase.
-  stereo(ring: Float32Array, index: number) {
+  // M/S share the same zero crossing, gain and window, preserving phase. Above
+  // 256 kHz both traces outrun the window, and sample() reads silence there.
+  stereo(side: Float32Array) {
     if (!this.traceGain) return
-    let k = index + this.traceStart
+    let k = this.traceStart
     for (let i = 0; i < 128; i++) {
       let sum = 0
-      for (let j = 0; j < this.traceStride; j++) sum += ring[k++ & (ring.length - 1)]
+      for (let j = 0; j < this.traceStride; j++) sum += sample(side[k++])
       this.side[i] = Math.max(-1, Math.min(1, (sum * this.traceGain) / this.traceStride))
     }
   }

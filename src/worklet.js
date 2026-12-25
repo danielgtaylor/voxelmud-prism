@@ -8,11 +8,10 @@ class PrismFeatures extends AudioWorkletProcessor {
     this.running = true
     this.bank = new FeatureBank()
     const size = sampleRate > 64000 ? 4096 : 2048
-    this.ring = new Float32Array(size)
+    // The latest samples, oldest first. A hop is written at the end, analyzed,
+    // and then moves down to make room for the next one.
     this.window = new Float32Array(size)
     this.side = new Float32Array(size)
-    this.mask = size - 1
-    this.index = 0
     this.hop = Math.round(sampleRate * 0.016)
     this.remaining = this.hop
     this.dt = this.hop / sampleRate
@@ -36,7 +35,6 @@ class PrismFeatures extends AudioWorkletProcessor {
       if (data !== 'stop') return
       this.running = false
       this.bank.reset()
-      this.ring.fill(0)
       this.side.fill(0)
       this.window.fill(0)
       this.port.close()
@@ -50,25 +48,42 @@ class PrismFeatures extends AudioWorkletProcessor {
     const channels = inputs[0]
     const count = channels?.length ?? 0
     const n = channels?.[0]?.length ?? out?.length ?? 0
-    for (let i = 0; i < n; i++) {
-      let x = 0
-      for (let c = 0; c < count; c++) x += channels[c][i]
-      this.side[this.index] = count === 2 ? (channels[0][i] - channels[1][i]) * 0.5 : 0
-      this.ring[this.index] = count ? x / count : 0
-      this.index = (this.index + 1) & this.mask
-      if (--this.remaining) continue
-      this.remaining = this.hop
-      for (let k = 0; k < this.window.length; k++)
-        this.window[k] = this.ring[(this.index + k) & this.mask]
-      this.bank.updatePCM(this.window, sampleRate, this.dt)
-      if (count === 2) this.bank.stereo(this.side, this.index)
+    const { window, side, hop } = this
+    for (let i = 0; i < n; ) {
+      const start = window.length - this.remaining
+      // Above 256 kHz a hop is longer than the window. Skip what would not fit.
+      if (start < 0) {
+        const skip = Math.min(n - i, -start)
+        i += skip
+        this.remaining -= skip
+        continue
+      }
+      const m = Math.min(n - i, this.remaining)
+      window.fill(0, start, start + m)
+      side.fill(0, start, start + m)
+      for (let c = 0; c < count; c++) {
+        const channel = channels[c]
+        for (let k = 0; k < m; k++) window[start + k] += channel[i + k] / count
+      }
+      if (count === 2) {
+        const [left, right] = channels
+        for (let k = 0; k < m; k++) side[start + k] = (left[i + k] - right[i + k]) * 0.5
+      }
+      i += m
+      this.remaining -= m
+      if (this.remaining) break
+      this.remaining = hop
+      this.bank.updatePCM(window, sampleRate, this.dt)
+      if (count === 2) this.bank.stereo(side)
       const frame = this.frame
       frame.bpm = this.bank.bpm
       frame.phase = this.bank.phase
       frame.confidence = this.bank.confidence
-      frame.time = currentTime + (i + 1) / sampleRate
+      frame.time = currentTime + i / sampleRate
       // MessagePort snapshots these arrays before their next update.
       this.port.postMessage(frame)
+      window.copyWithin(0, hop)
+      side.copyWithin(0, hop)
     }
     return true
   }
