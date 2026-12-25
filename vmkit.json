@@ -6,12 +6,14 @@
     "native/release.sh",
     "slider.css",
     "theme.css",
+    "tools/check.mjs",
     "tools/offline.mjs",
     "tools/standalone.mjs",
     "tools/worker.js",
     "web/controls.ts",
     "web/files.ts",
     "web/linkedSlider.ts",
+    "web/offline.ts",
     "web/slider.ts"
   ]
 }
