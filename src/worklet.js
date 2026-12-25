@@ -6,6 +6,7 @@ class PrismFeatures extends AudioWorkletProcessor {
   constructor() {
     super()
     this.running = true
+    this.paused = false
     this.bank = new FeatureBank()
     const size = sampleRate > 64000 ? 4096 : 2048
     // The latest samples, oldest first. A hop is written at the end, analyzed,
@@ -32,6 +33,7 @@ class PrismFeatures extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => {
       // Only the isolated waveform drawing needs a mono window on the UI side.
       if (typeof data?.wave === 'boolean') this.frame.wave = data.wave ? this.window : undefined
+      if (typeof data?.paused === 'boolean') this.paused = data.paused
       if (data !== 'stop') return
       this.running = false
       this.bank.reset()
@@ -39,6 +41,18 @@ class PrismFeatures extends AudioWorkletProcessor {
       this.window.fill(0)
       this.port.close()
     }
+  }
+
+  analyze(stereo, time) {
+    this.bank.updatePCM(this.window, sampleRate, this.dt)
+    if (stereo) this.bank.stereo(this.side)
+    const frame = this.frame
+    frame.bpm = this.bank.bpm
+    frame.phase = this.bank.phase
+    frame.confidence = this.bank.confidence
+    frame.time = time
+    // MessagePort snapshots these arrays before their next update.
+    this.port.postMessage(frame)
   }
 
   process(inputs, outputs) {
@@ -73,15 +87,8 @@ class PrismFeatures extends AudioWorkletProcessor {
       this.remaining -= m
       if (this.remaining) break
       this.remaining = hop
-      this.bank.updatePCM(window, sampleRate, this.dt)
-      if (count === 2) this.bank.stereo(side)
-      const frame = this.frame
-      frame.bpm = this.bank.bpm
-      frame.phase = this.bank.phase
-      frame.confidence = this.bank.confidence
-      frame.time = currentTime + i / sampleRate
-      // MessagePort snapshots these arrays before their next update.
-      this.port.postMessage(frame)
+      // The window keeps up through a pause. A gap in it would sound like a hit.
+      if (!this.paused) this.analyze(count === 2, currentTime + i / sampleRate)
       window.copyWithin(0, hop)
       side.copyWithin(0, hop)
     }

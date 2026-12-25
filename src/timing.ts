@@ -1,3 +1,24 @@
+// Animation frames on request. Requests before the next frame count as one,
+// and the loop runs by itself for as long as `wanted` says so.
+export function frameLoop(draw: (time: number) => void, wanted: () => boolean) {
+  let queued = false
+  function request() {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(run)
+  }
+  function run(time: number) {
+    queued = false
+    // One failed frame must not end the animation.
+    try {
+      draw(time)
+    } finally {
+      if (wanted()) request()
+    }
+  }
+  return request
+}
+
 // One asynchronous read at a time, sampled only for the main canvas.
 // Time from the first render/compute pass through the presentation pass.
 export type Sample = (ms: number, metric: 'GPU' | 'Queue') => void

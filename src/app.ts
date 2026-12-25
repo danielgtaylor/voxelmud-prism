@@ -32,7 +32,7 @@ import { project, restoreProject, sameProject } from './project.ts'
 import { BeatClock } from './clocks.ts'
 import { Gesture, TapTempo, sample } from './motion.ts'
 import { Editor } from './editor.ts'
-import { FrameBudget, frameMeter } from './timing.ts'
+import { FrameBudget, frameLoop, frameMeter } from './timing.ts'
 import { renderer } from './renderer.ts'
 import {
   labelValue,
@@ -188,6 +188,26 @@ let reset = true,
   watching = false,
   drift = false,
   driftAt = 0
+// A frozen picture draws nothing, so it stops asking for frames. Whatever can
+// change the picture or the controls goes through one of these four.
+const nextFrame = frameLoop(frame, () =>
+  !frozen || dialog.open || sound.active || !!target || retryAt < Infinity ||
+  (!!gpu && (reset || dirty || repaint)))
+function redraw() {
+  dirty = true
+  nextFrame()
+}
+function showAgain() {
+  repaint = true
+  nextFrame()
+}
+// Time spent frozen or hidden never reaches the picture.
+function skipPause() {
+  last = performance.now()
+  nextFrame()
+}
+// Every dialog may hold previews and live values.
+new MutationObserver(nextFrame).observe(dialog, { attributes: true, attributeFilter: ['open'] })
 let frozen = matchMedia('(prefers-reduced-motion: reduce)').matches,
   calm = frozen || recall('prism.motion') === 'calm',
   dim = 0
@@ -238,9 +258,7 @@ const editor = new Editor({
   },
   scene: () => scene,
   changed,
-  repaint: () => {
-    dirty = true
-  },
+  repaint: redraw,
   checkpoint,
   thumb: queuePreview,
   sendWave,
@@ -253,13 +271,13 @@ const editor = new Editor({
     }
     test = k
     testEnd = performance.now() + 520
-    dirty = true
+    redraw()
   },
 })
 const reduced = () => frozen || calm
 function setCalm(on: boolean) {
   calm = on
-  dirty = true
+  redraw()
   remember('prism.motion', on ? 'calm' : 'full')
 }
 // Hold or release the picture to match the scene that is open now. Leaving
@@ -273,7 +291,7 @@ function syncMotion() {
     frozen = true
     pin()
   } else frozen = frozenBefore
-  last = performance.now()
+  skipPause()
   budget.reset()
   timing.show(editing, frozen)
   updateInvite()
@@ -283,7 +301,7 @@ function startMotion() {
   if (session.motion) session.motion.pending = false
   hold('')
   gated = frozen = false
-  last = performance.now()
+  skipPause()
   resetPhase()
   timing.show(editing, frozen)
   updateInvite()
@@ -393,7 +411,7 @@ function preserve() {
 }
 function changed(clear = false, saveDraft = true) {
   if (clear) reset = true
-  dirty = true
+  redraw()
   const active = project(scene)
   const { code } = active
   const copy = library.saved.find((x) => x.key === selectedKey && sameProject(x, active))
@@ -446,6 +464,7 @@ function resetPhase() {
   olderRipples.length = 0
   held = false
   reset = true
+  nextFrame()
   if (sharedClock) {
     origin -= (Date.now() - sharedClock) / 1000
   }
@@ -764,7 +783,7 @@ function shareScene() {
     thumbnail,
     title,
     gpu ? () => {
-      repaint = true
+      showAgain()
       openCapture(art, sound, frozen, shareScene, saveMedia)
     } : undefined,
   )
@@ -855,7 +874,7 @@ function audioPanel() {
     Math.round(mod.response * 100),
     (v) => {
       mod.response = v / 100
-      dirty = true
+      redraw()
     },
     undefined,
     0,
@@ -950,6 +969,8 @@ sound.onanalysis = (values, dt, wave, rate) => {
 sound.onstate = () => {
   quiet = 0
   heard = false
+  // The meter may have only one frame left to settle.
+  lastMeter = 0
   parts?.reset()
   gesture = null
   transport()
@@ -992,7 +1013,7 @@ function freeze() {
     sound.partWave = false
     pin()
   } else {
-    last = performance.now()
+    skipPause()
     parts?.reset()
   }
   transport()
@@ -1281,7 +1302,7 @@ function measure() {
   layout.x = area.left + area.width / 2
   layout.y = area.top + area.height / 2
   layout.unit = Math.max(1, Math.min(area.width, area.height * 1.45) / 2.9)
-  repaint = true
+  showAgain()
 }
 let changedInWatch = false
 let touchOverlay = false
@@ -1571,7 +1592,6 @@ function traverse(offset: number, automatic = false) {
   const held = gated
   syncMotion()
   resetPhase()
-  dirty = true
   changed(false, false)
   if (gated !== held) transport()
   else get('#prompt span').textContent = promptText()
@@ -1695,6 +1715,7 @@ get('#resume').onclick = () => {
 }
 document.addEventListener('visibilitychange', () => {
   budget.reset()
+  sound.pauseAnalysis(document.hidden)
   void updateScreenLock()
   if (document.hidden) {
     if (!frozen) parts?.reset()
@@ -1708,7 +1729,7 @@ document.addEventListener('visibilitychange', () => {
     // Trails, paint and a frozen picture survive in GPU textures. measure()
     // presents a frozen one again, in case the browser dropped the canvas.
     // A lost device still resets in launch().
-    last = performance.now()
+    skipPause()
     wake()
     measure()
   }
@@ -1797,7 +1818,6 @@ function paintMeter() {
   }
 }
 function frame(time: number) {
-  requestAnimationFrame(frame)
   if (document.hidden || !budget.ready(time, watching && energySaver)) return
   now = time
   const ms = now - last,
@@ -1994,6 +2014,10 @@ function frame(time: number) {
 let retryAt = Infinity,
   failures = 0,
   stable = 0
+function relaunch(delay = 0) {
+  retryAt = performance.now() + delay
+  nextFrame()
+}
 function recover(message: string, memory = false) {
   window.dispatchEvent(new Event('prismCaptureLost'))
   const old = gpu
@@ -2006,7 +2030,7 @@ function recover(message: string, memory = false) {
   }
   stable = 0
   if (++failures <= 2) {
-    retryAt = performance.now() + (failures === 1 ? 300 : 1500)
+    relaunch(failures === 1 ? 300 : 1500)
     return
   }
   graphicsError(message, true)
@@ -2016,7 +2040,7 @@ function retryScene() {
   // repeated background events must never keep relaunching a bad scene.
   if (!gpu && failures > 2) {
     failures = 2
-    retryAt = 0
+    relaunch()
     get('#error').hidden = true
   }
 }
@@ -2036,7 +2060,7 @@ function graphicsError(message: string, retry = false) {
       button('Retry graphics', () => {
         failures = 0
         box.hidden = true
-        retryAt = 0
+        relaunch()
       }, 'reset'),
     )
 }
@@ -2055,7 +2079,7 @@ async function launch() {
     get('#error').replaceChildren()
 
     reset = true
-    dirty = true
+    redraw()
     r.lost.then(() => {
       if (gpu !== r) return
       recover('Graphics stopped. Your scene is still here.')
@@ -2079,4 +2103,4 @@ if (initial && !incoming) notify('Couldn’t read that scene. Opening your last 
 else if (library.damaged) notify('Some inactive masks could not be read. Your active settings are still available.', 8000)
 else if (library.memory) notify(storageWarning, 8000)
 void launch()
-requestAnimationFrame(frame)
+nextFrame()

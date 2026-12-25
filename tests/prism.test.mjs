@@ -44,7 +44,7 @@ import { FeatureBank } from '../src/features.ts'
 import { Modulator } from '../src/modulation.ts'
 import { sliderSources } from '../src/sliderSources.ts'
 import { sliderRanges } from '../vmkit/web/linkedSlider.ts'
-import { FrameBudget, FramePacer } from '../src/timing.ts'
+import { FrameBudget, FramePacer, frameLoop } from '../src/timing.ts'
 
 test('recording keeps a steady grid through jitter and never bunches up after a stall', () => {
   const step = 1000 / 30
@@ -156,6 +156,35 @@ test('factory gestures move visible controls on both axes and leave hands-off mo
     assert(moves(read(scene, [1.6, 1, 1])), name + ' · Touch X')
     assert(moves(read(scene, [-1.6, -1, 1])), name + ' · Touch Y')
   }
+})
+
+test('the frame loop rests when nothing changes, joins requests and survives a failed frame', () => {
+  let queue = [],
+    drawn = 0,
+    wanted = true,
+    fail = false
+  globalThis.requestAnimationFrame = (f) => queue.push(f)
+  const step = () => queue.splice(0).forEach((f) => f(0))
+  const request = frameLoop(() => {
+    drawn++
+    if (fail) throw Error('lost')
+  }, () => wanted)
+  request()
+  request()
+  assert.equal(queue.length, 1)
+  for (let i = 0; i < 5; i++) step()
+  assert.equal(drawn, 5)
+  fail = true
+  assert.throws(step, /lost/)
+  assert.equal(queue.length, 1)
+  fail = wanted = false
+  step()
+  assert.equal(queue.length, 0)
+  request()
+  step()
+  assert.equal(drawn, 8)
+  assert.equal(queue.length, 0)
+  delete globalThis.requestAnimationFrame
 })
 
 test('frame budget respects display caps, sheds GPU load and recovers when capped', () => {

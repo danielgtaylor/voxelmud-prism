@@ -46,6 +46,13 @@ export class Sound {
     this.requestWave = value
     this.processor?.port.postMessage({ wave: value })
   }
+  private paused = false
+  // Nothing reads the analysis of a hidden page. The song itself plays on.
+  pauseAnalysis(paused: boolean) {
+    if (this.paused === paused) return
+    this.paused = paused
+    this.processor?.port.postMessage({ paused })
+  }
   onanalysis = (_values: Float32Array, _dt: number, _wave?: Float32Array, _rate?: number) => {}
   private lastPacketTime = 0
   private latch(time: number, wave: Float32Array | undefined, rate: number) {
@@ -75,6 +82,7 @@ export class Sound {
         outputChannelCount: [1],
       }))
       if (this.requestWave) node.port.postMessage({ wave: true })
+      if (this.paused) node.port.postMessage({ paused: true })
       node.port.onmessage = ({ data }) => {
         if (
           this.serial !== id ||

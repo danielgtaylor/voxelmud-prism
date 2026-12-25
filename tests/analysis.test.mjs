@@ -67,5 +67,19 @@ test('the worklet analyzes the latest samples of both channels on every hop', as
       assert(packet.side.every(Number.isFinite))
     })
     assert(packets.at(-1).side.some((v) => v))
+    // Paused, it reports nothing but keeps listening, so the first report
+    // afterwards has no gap in its window.
+    const sent = packets.length,
+      steady = new Float32Array(128).fill(0.5)
+    const play = (blocks) => {
+      for (let i = 0; i < blocks; i++) processor.process([[steady]], [])
+    }
+    processor.port.onmessage({ data: { paused: true } })
+    play(400)
+    assert.equal(packets.length, sent)
+    processor.port.onmessage({ data: { paused: false } })
+    play(Math.ceil(hop / 128))
+    assert.equal(packets.length, sent + 1)
+    assert(packets.at(-1).wave.every((v) => v === 0.5))
   }
 })

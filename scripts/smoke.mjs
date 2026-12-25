@@ -225,6 +225,23 @@ try {
     if (m.type() === 'error') errors.push(m.text())
   })
   still.setDefaultTimeout(6000)
+  await still.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window),
+      { submit } = GPUQueue.prototype,
+      { requestDevice } = GPUAdapter.prototype
+    window.seen = { asked: 0, drawn: 0 }
+    window.requestAnimationFrame = (f) => {
+      window.seen.asked++
+      return raf(f)
+    }
+    GPUQueue.prototype.submit = function (work) {
+      window.seen.drawn++
+      return submit.call(this, work)
+    }
+    GPUAdapter.prototype.requestDevice = async function (options) {
+      return (window.device = await requestDevice.call(this, options))
+    }
+  })
   await still.goto(url + '#' + encode(studies[0].scene))
   await still.waitForSelector('body[data-drawn] #startCalm')
   await still.click('#startCalm')
@@ -269,6 +286,24 @@ try {
   })
   await still.waitForTimeout(400)
   await checkStill('resized picture')
+  // It asks for no more frames, yet answers a new scene and a lost device.
+  const seen = () => still.evaluate(() => ({ ...window.seen }))
+  const atRest = async (label) => {
+    const before = await seen()
+    await still.waitForTimeout(300)
+    assert.deepEqual(await seen(), before, label + ' rests')
+  }
+  await atRest('held picture')
+  for (const [label, act] of [
+    ['new scene', () => document.querySelector('#next').click()],
+    ['lost device', () => window.device.destroy()],
+  ]) {
+    const { drawn } = await seen()
+    await still.evaluate(act)
+    await still.waitForFunction((n) => window.seen.drawn > n, drawn)
+    await still.waitForTimeout(400)
+    await atRest(label)
+  }
   const held = await picture()
   await still.click('#freeze')
   await still.waitForTimeout(700)
