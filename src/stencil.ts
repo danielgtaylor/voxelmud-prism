@@ -104,8 +104,18 @@ export function stencil(b: Block, checkpoint: () => void, changed: () => void, t
     if (apply && stroke()(tools.x + 0.5, tools.y + 0.5)) update()
     else render()
   }
+  // Each pointer type has its own primary pointer, so a resting palm and a
+  // pen can both be primary. Only one draws, on the pad or on the picture.
+  let active: { id: number; type: string; release: () => void } | undefined
   function start(e: PointerEvent, knobs?: WeakMap<Route, number>) {
     if (!e.isPrimary || e.button !== 0) return
+    if (active) {
+      // A pen takes over from a touch. The touch keeps the marks it made, with
+      // their own undo step. The same pointer again means its end was missed.
+      const takeover = e.pointerType === 'pen' && active.type === 'touch'
+      if (!takeover && active.id !== e.pointerId) return
+      active.release()
+    }
     const target = e.currentTarget as HTMLCanvasElement
     const bounds = target.getBoundingClientRect()
     const v = (i: number) => {
@@ -142,12 +152,17 @@ export function stencil(b: Block, checkpoint: () => void, changed: () => void, t
       // A quick flick may deliver only down and up. Cancellations and
       // capture loss have no reliable endpoint.
       if (event.type === 'pointerup') line(event)
+      release()
+    }
+    const release = () => {
       target.removeEventListener('pointermove', line)
       target.removeEventListener('pointerup', stop)
       target.removeEventListener('pointercancel', stop)
       target.removeEventListener('lostpointercapture', stop)
+      active = undefined
     }
     target.setPointerCapture(e.pointerId)
+    active = { id: e.pointerId, type: e.pointerType, release }
     target.addEventListener('pointermove', line)
     target.addEventListener('pointerup', stop)
     target.addEventListener('pointercancel', stop)
