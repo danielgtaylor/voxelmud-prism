@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync, readFileSync } from 'node:fs'
-import { encode } from '../src/rack.ts'
+import { encode, titledCode } from '../src/rack.ts'
 import { studies } from '../src/presets.ts'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -180,7 +180,8 @@ try {
   console.log('Late demo joins the shared phase only after Play')
   const app = 'build/Prism.app/Contents/MacOS/Prism'
   if (process.platform === 'darwin' && existsSync(app)) {
-    const original = encode(studies.at(-1).scene)
+    const recipient = 'Blue 🌊 #3'
+    const original = titledCode(encode(studies.at(-1).scene), recipient)
     const output = execFileSync(app, ['--test-share', original], {
       maxBuffer: 5_000_000,
       encoding: 'utf8',
@@ -198,22 +199,41 @@ try {
     third.setDefaultTimeout(8000)
     await third.goto(pathToFileURL(resolve('build/NativeFriend.html')).href)
     await third.waitForSelector('body[data-drawn] #invite')
-    assert.equal(await third.textContent('#title'), studies.at(-1).name)
+    assert.equal(await third.textContent('#title'), recipient)
+    const noGPU = await browser.newPage({ offline: true })
+    await noGPU.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => null } }))
+    await noGPU.goto(third.url())
+    await noGPU.click('#error button:has-text("Get scene code")')
+    assert.equal(await noGPU.inputValue('#sheet textarea'), original)
+    await noGPU.close()
     await third.click('#scenes')
     await third.click('.library .shelf:nth-child(3) .tile')
     await third.waitForTimeout(300)
+    // Another player using the same storage origin creates a newer draft.
+    await third.evaluate(code => {
+      localStorage.setItem('prism.m6.draft.unrelated', JSON.stringify({
+        code, name: 'Unrelated', at: Date.now() + 100000, star: false,
+      }))
+    }, encode(studies[0].scene))
     await third.reload()
     await third.waitForSelector('body[data-drawn] #play')
     assert.equal(await third.textContent('#title'), studies[2].name)
     assert.equal(await third.isVisible('#invite'), false)
     await third.click('#share')
+    assert.equal(await third.isChecked('#includeTitle'), false)
+    await third.check('#includeTitle')
+    await third.fill('[aria-label="Title to share"]', recipient + ' · Encore')
     const download = third.waitForEvent('download')
     await third.click('.shareOptions summary')
     await third.click('button:has-text("Save playable page")')
     await (await download).saveAs('build/NextFriend.html')
     await third.goto(pathToFileURL(resolve('build/NextFriend.html')).href)
     await third.waitForSelector('body[data-drawn] #invite')
-    assert.equal(await third.textContent('#title'), studies[2].name)
+    assert.equal(await third.textContent('#title'), recipient + ' · Encore')
+    await third.click('#heart')
+    await third.click('#scenes')
+    await third.click('.tabs button:text-is("Favorites")')
+    assert.equal(await third.textContent('.library .tile span'), recipient + ' · Encore')
     console.log('Mac page to browser to second browser passed')
   }
   assert.deepEqual(errors, [])

@@ -27,7 +27,8 @@ import {
 import { premieres, offbeat, studies, lessons } from './presets.ts'
 import { Modulator } from './modulation.ts'
 import { keywords } from './guide.ts'
-import { Library, original, sceneTitle } from './library.ts'
+import { Library, original, sceneTitle, draftName } from './library.ts'
+import { project, restoreProject, sameProject } from './project.ts'
 import { BeatClock } from './clocks.ts'
 import { Gesture, TapTempo, sample } from './motion.ts'
 import { Editor } from './editor.ts'
@@ -45,12 +46,15 @@ import {
   panel,
   pressed,
   notify,
+  edited,
   clearEdit,
   control,
   dialog,
   type Icon,
 } from './ui.ts'
-import { share, openCode } from './share.ts'
+import { share, openCode, showRecoveryCode } from './share.ts'
+import { openCapture, captureFrame } from './capture.ts'
+import { saveMedia } from './saveMedia.ts'
 
 document.documentElement.dataset.vm = 'prism'
 const library = new Library(),
@@ -98,7 +102,10 @@ const presetEntries = new Map(
 )
 function entries(group: Playlist) {
   if (group === 'Drafts')
-    return library.drafts.map((x) => ({ ...x, name: new Date(x.at).toLocaleString() }))
+    return library.drafts.map(x => ({
+      ...x,
+      name: x.name === 'My remix' ? draftName(decode(x.code)!) : x.name,
+    }))
   if (group === 'Favorites' || group === 'My scenes')
     return library.saved.filter((x) => group !== 'Favorites' || x.star)
   return collections[group].map((item) => presetEntries.get(item)!)
@@ -112,31 +119,30 @@ function matchingEntries(items: ReturnType<typeof entries>, query: string) {
   })
 }
 function currentIndex(items: ReturnType<typeof matchingEntries>) {
-  const code = encode(scene)
+  const active = project(scene)
   // Saved copies may be visually identical. Keep the selected copy's position
   // and use it as an anchor for arrow navigation after an edit.
   const selected = items.findIndex((item) => item.key === selectedKey)
-  if (selected >= 0 && items[selected].code === code) return selected
-  const match = items.findIndex((item) => item.code === code)
+  if (selected >= 0 && sameProject(items[selected], active)) return selected
+  const match = items.findIndex((item) => sameProject(item, active))
   return match < 0 ? selected : match
 }
-const latest = library.drafts[0]
-// A portable player has a permanent invitation in its opening tag. Honor
-// it on first open and return to the edited draft on subsequent launches.
-function launchCode() {
-  if (location.hash) return location.hash.slice(1)
-  const code = document.documentElement.dataset.invite
-  if (!code) return ''
+const embedded = document.documentElement.dataset.invite
+// Local players can share a storage origin. Resume only this player's
+// own draft, even after opening another page or replacing a file in place.
+const bookmark = 'prism.opened.' + location.pathname
+function latestDraft() {
+  if (!embedded) return library.drafts[0]
   try {
-    const key = 'prism.opened.' + location.pathname
-    if (latest && localStorage.getItem(key) === code) return ''
-    localStorage.setItem(key, code)
+    const mark = JSON.parse(localStorage.getItem(bookmark) ?? 'null')
+    if (mark?.invite === embedded) return library.drafts.find(d => d.key === mark.key)
   } catch {}
-  return code
 }
-const initial = launchCode()
+const latest = latestDraft()
+const initial = location.hash.slice(1) || (latest ? '' : embedded ?? '')
 const incoming = invitation(initial)
-let scene = incoming?.scene ?? (latest && decode(latest.code)) ?? originalScene
+let scene = incoming?.scene ?? (latest && restoreProject(latest)) ?? originalScene
+let resumed = !!(embedded && !incoming && latest && (latest.masks || latest.code !== embedded.split('#').at(-1)))
 let selectedKey = encode(scene)
 let target = incoming?.start ?? 0,
   sharedClock = 0,
@@ -168,14 +174,31 @@ let gesture: Gesture | null = null,
   hide = 0,
   draft = 0,
   openInvite = !!incoming
-let previous: string[] = [],
-  next: string[] = []
-const currentLesson = () => {
-  const study = studies[sceneIndex()]
-  return lessons.find((item) => item === study)
+// This context follows the edit, never the shared code. A lesson stays
+// attached to its particular effect even when the stack is reordered.
+type Sender = { title?: string }
+function beginScene(s: Scene, sender?: Sender, draftLabel?: string) {
+  const code = encode(s)
+  const study = studies[original.indexOf(code)]
+  const lesson = lessons.find(l => l === study)
+  const active = project(s, code)
+  const local = library.saved.find(x => sameProject(x, active))?.name
+  return {
+    from: sender?.title || local || (study ? 'From ' + study.name : draftLabel),
+    received: sender && (sender.title || !study) ? { code, title: sender.title } : undefined,
+    // Undo changes the scene, but shouldn't reopen a dismissed tip.
+    lesson: lesson && { tip: lesson.tip, dismissed: false, compared: false, complete: false,
+      initial: lesson.scene.layers[0].fx[0] },
+    target: lesson ? s.layers[0].fx[0] : undefined,
+  }
 }
+let session = beginScene(scene, incoming ?? (latest?.receivedTitle ? { title: latest.receivedTitle } : undefined), latest?.name)
 const editor = new Editor({
-  lesson: () => currentLesson()?.tip,
+  lesson: () => {
+    const { lesson, target } = session
+    if (!lesson || lesson.dismissed || !target || !blocks(scene).includes(target)) return
+    return { target, progress: lesson }
+  },
   scene: () => scene,
   changed,
   repaint: () => {
@@ -183,10 +206,9 @@ const editor = new Editor({
   },
   checkpoint,
   thumb: queuePreview,
-  sendWave: (b) => {
-    if (frozen) return notify('Choose Animate to see this effect.')
-    gpu?.sendWave(b)
-  },
+  sendWave,
+  clearWaves: b => gpu?.clearWaves(b),
+  resumeWaves,
   test: (k) => {
     if (frozen) {
       notify('Choose Animate to see the test pulse.')
@@ -198,45 +220,109 @@ const editor = new Editor({
   },
 })
 const reduced = () => frozen || calm
+let waveTimer = 0
+function resumeWaves() {
+  clearTimeout(waveTimer)
+  gpu?.resumeWaves()
+  get('#wavePulse').hidden = true
+  editor.waveStatus()
+}
+function sendWave(b: Block) {
+  if (frozen) return notify('Choose Animate to see this effect.')
+  if (!gpu) return
+  const guided = session.target === b && !session.lesson?.dismissed
+  gpu.sendWave(b, guided)
+  if (b.id !== 28) return
+  const seconds = guided ? 15 : 2
+  editor.waveStatus({ target: b, seconds })
+  clearTimeout(waveTimer)
+  waveTimer = window.setTimeout(resumeWaves, seconds * 1000)
+  if (reduced()) return
+  const pulse = get('#wavePulse')
+  const at = (i: number) => mod.knobs.get(b.routes[i]) ?? b.routes[i].base / 100
+  const area = art.getBoundingClientRect()
+  pulse.style.left = area.left + area.width * at(5) + 'px'
+  pulse.style.top = area.top + area.height * at(6) + 'px'
+  pulse.hidden = false
+  pulse.getAnimations().forEach(a => a.cancel())
+  pulse.animate([
+    { opacity: 1, transform: 'scale(.25)' },
+    { opacity: 0, transform: 'scale(1.8)' },
+  ], { duration: 560, easing: 'ease-out' })
+}
 const clock = () => (sound.active ? sound.time : performance.now() / 1000)
-const cached = (code = encode(scene)) => library.saved.find((x) => x.code === code)
+const cached = (active = project(scene)) => library.saved.find((x) => sameProject(x, active))
 const sceneIndex = () => original.indexOf(encode(scene))
 function thumbnail(s: Scene) {
   const c = previewCanvas()
   gpu?.thumbnail(c, s)
   return c
 }
+// Undo and local saves use the same snapshot, including inactive masks.
+function snapshot() {
+  const all = blocks(scene)
+  return {
+    ...project(scene),
+    from: session.from,
+    received: session.received,
+    lesson: session.lesson,
+    target: session.target ? all.indexOf(session.target) : -1,
+  }
+}
+type HistoryEntry = ReturnType<typeof snapshot>
+const previous: HistoryEntry[] = [], next: HistoryEntry[] = []
 function historyUI() {
   get('#undo').disabled = !previous.length
   get('#redo').disabled = !next.length
 }
 function checkpoint() {
   clearEdit()
-  const code = encode(scene)
-  if (previous.at(-1) !== code) previous.push(code)
+  const entry = snapshot()
+  const last = previous.at(-1)
+  if (!sameProject(last, entry) || last?.received !== entry.received) previous.push(entry)
   if (previous.length > 72) previous.shift()
   next.length = 0
   historyUI()
+}
+const storageWarning = 'Storage unavailable for some changes. Save again when space is available. A code keeps active masks only.'
+function saveDraft(from?: string) {
+  const warned = library.memory
+  const guest = session.received
+  library.draft(scene, from, guest && guest.code === encode(scene) ? guest.title : undefined)
+  if (embedded && !library.temporary(library.draftKey)) {
+    try {
+      localStorage.setItem(bookmark, JSON.stringify({ invite: embedded, key: library.draftKey }))
+    } catch {
+      notify('Open your edits from Drafts next time.', 5000)
+    }
+  }
+  if (library.memory && !warned) notify(storageWarning, 8000)
 }
 function flush() {
   if (!draft) return
   clearTimeout(draft)
   draft = 0
-  library.draft(scene)
+  saveDraft(cached()?.name ?? session.from)
 }
 function preserve() {
   flush()
-  if (sceneIndex() < 0 && !cached()) {
-    if (!library.drafts.some((x) => x.code === encode(scene))) library.draft(scene)
+  const active = project(scene)
+  if ((active.masks || sceneIndex() < 0) && !cached(active)) {
+    if (!library.drafts.some((x) => sameProject(x, active))) saveDraft(session.from)
     library.branch()
   }
 }
 function changed(clear = false, saveDraft = true) {
   if (clear) reset = true
   dirty = true
-  const code = encode(scene)
-  const copy = library.saved.find((x) => x.key === selectedKey && x.code === code)
-  const title = copy?.name ?? cached(code)?.name ?? sceneTitle(scene, code)
+  const active = project(scene)
+  const { code } = active
+  const copy = library.saved.find((x) => x.key === selectedKey && sameProject(x, active))
+  const guest = code === session.received?.code ? session.received : undefined
+  const title = guest?.title ?? copy?.name ?? cached(active)?.name ??
+    (guest ? 'Shared remix' : sceneTitle(scene, code))
+  const pageTitle = guest?.title ? guest.title + ' · Prism' : 'Prism · VoxelMud'
+  if (document.title !== pageTitle) document.title = pageTitle
   if (title !== get('#title').textContent) get('#title').textContent = title
   get('#shuffle').disabled = !scene.layers.length
   const where = get('#listName')
@@ -250,7 +336,7 @@ function changed(clear = false, saveDraft = true) {
   }
   pressed(
     get('#heart'),
-    library.saved.some((x) => x.star && x.code === code),
+    library.saved.some((x) => x.star && sameProject(x, active)),
   )
   if (saveDraft) {
     clearTimeout(draft)
@@ -277,19 +363,34 @@ function resetPhase() {
     origin -= (Date.now() - sharedClock) / 1000
   }
 }
-function setScene(s: Scene, undo = false) {
+function setScene(s: Scene, undo?: HistoryEntry, sender?: Sender) {
+  resumeWaves()
   retryScene()
   const wasBlank = !scene.layers.length
-  scene = structuredClone(s)
+  // A color edit changes the next brush stroke, not the paint, particles
+  // or trails already on the canvas. Preserve GPU keys and live clocks.
+  const colorOnly = undo && (s.palette !== scene.palette || s.custom.join() !== scene.custom.join()) &&
+    sameProject(project({ ...scene, palette: s.palette, custom: s.custom }), undo)
+  if (colorOnly) {
+    scene.palette = s.palette
+    scene.custom = s.custom
+  } else scene = structuredClone(s)
+  if (undo) {
+    const all = blocks(scene)
+    session = { from: undo.from, received: undo.received, lesson: undo.lesson, target: all[undo.target] }
+  } else {
+    const draft = library.drafts.find(x => x.key === selectedKey)
+    session = beginScene(scene, sender ?? (draft?.receivedTitle ? { title: draft.receivedTitle } : undefined), draft?.name)
+  }
   gesture = null
   if (!undo || wasBlank || !scene.layers.length) editor.reset()
   if (editing) editor.draw(!undo)
-  resetPhase()
+  if (!colorOnly) resetPhase()
   // Opening a draft must not reshuffle the list we're navigating.
-  changed(true, undo || selection !== 'Drafts')
+  changed(!colorOnly, !!undo || selection !== 'Drafts')
   transport()
 }
-function load(s: Scene, group: Playlist = 'All', key?: string, search = '') {
+function load(s: Scene, group: Playlist = 'All', key?: string, search = '', sender?: Sender) {
   selection = group
   activeSearch = search.trim()
   selectedKey = key ?? encode(s)
@@ -301,9 +402,10 @@ function load(s: Scene, group: Playlist = 'All', key?: string, search = '') {
   dialog.close()
   pin()
   openInvite = false
+  resumed = false
   updateInvite()
   checkpoint()
-  setScene(s)
+  setScene(s, undefined, sender)
   if (watching) {
     changedInWatch = false
     wake()
@@ -313,13 +415,14 @@ function newBlank() {
   target = sharedClock = 0
   load(fresh([]))
   if (!editing) mode(true)
+  edited('Started a blank scene')
 }
 get('#newScene').onclick = newBlank
-function restore(from: string[], to: string[]) {
+function restore(from: HistoryEntry[], to: HistoryEntry[]) {
   const item = from.pop()
   if (!item) return
-  to.push(encode(scene))
-  setScene(decode(item)!, true)
+  to.push(snapshot())
+  setScene(restoreProject(item)!, item)
   notify(from === previous ? 'Undone' : 'Redone', 1100)
   if (watching) changedInWatch = false
 }
@@ -327,10 +430,10 @@ get('#undo').onclick = () => restore(previous, next)
 get('#redo').onclick = () => restore(next, previous)
 get('#shuffle').onclick = () => editor.shuffle()
 get('#heart').onclick = () => {
-  const on = library.star(scene)
+  const on = library.star(scene, get('#title').textContent!)
   notify(
     library.memory
-      ? 'Storage unavailable. Copy your scene code.'
+      ? storageWarning
       : on
         ? 'Saved in Favorites'
         : 'Removed from Favorites',
@@ -339,16 +442,19 @@ get('#heart').onclick = () => {
 }
 function save() {
   const input = el('input', 'name')
-  input.value = cached()?.name ?? sceneTitle(scene)
+  input.value = get('#title').textContent || sceneTitle(scene)
   input.maxLength = 48
   input.setAttribute('aria-label', 'Scene name')
   const keep = button(
     'Save a copy',
     () => {
       library.save(scene, input.value)
+      session.received = undefined
+      session.from = input.value.trim() || sceneTitle(scene)
+      selectedKey = library.saved[0].key
       dialog.close()
       changed()
-      notify(library.memory ? 'Saved for this visit. Copy your code to keep it.' : 'Saved in My scenes')
+      notify(library.memory ? storageWarning : 'Saved in My scenes', library.memory ? 8000 : 2400)
     },
     'save',
     'primary',
@@ -358,7 +464,8 @@ function save() {
   }
   panel('Save scene', [
     input,
-    el('p', '', 'Names stay on this device. Copy a scene code to keep a backup.'),
+    el('p', '', 'This device keeps all masks, drawings and links. Shared codes, links and pages keep only the active mask on each effect.'),
+    el('small', '', 'Your title stays here unless you share it. Moving paint and trails start fresh.'),
     box(
       'spread',
       button('Cancel', () => dialog.close()),
@@ -385,12 +492,12 @@ window.addEventListener('hashchange', () => {
   }
   consumeLink()
 
-  accept(parsed.scene, parsed.start)
+  accept(parsed.scene, parsed.start, parsed.title)
 })
-function accept(s: Scene, start: number) {
+function accept(s: Scene, start: number, title?: string) {
   target = start
   sharedClock = 0
-  load(s)
+  load(s, 'All', undefined, '', { title })
   wake()
   openInvite = !editing
   updateInvite()
@@ -441,12 +548,19 @@ function browse(group: Playlist = selection, page?: number, query = activeSearch
     const last = builtIn ? 0 : Math.max(0, Math.ceil(items.length / limit) - 1)
     const current = Math.max(0, Math.min(requested ?? Math.floor(index / limit), last))
     const visible = builtIn ? items : items.slice(current * limit, (current + 1) * limit)
-    const activeCode = encode(scene)
-    for (const { name, key, code } of visible) {
+    const currentProject = project(scene)
+    for (const entry of visible) {
+      const { name, key, code } = entry
       const item = box('shelf')
-      const tile = button('', () => load(decode(code)!, group, key, text), undefined, 'tile')
-      tile.append(presetImage(code), el('span', '', name))
-      pressed(tile, key === items[index]?.key && code === activeCode)
+      const tile = button('', () => load(restoreProject(entry)!, group, key, text), undefined, 'tile')
+      const label = el('span', '', name)
+      tile.append(presetImage(code), label)
+      if (library.temporary(key)) label.append(el('small', 'draftTime', 'This visit only'))
+      if (group === 'Drafts' && 'at' in entry) {
+        const time = new Date(entry.at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+        label.append(el('small', 'draftTime', time))
+      }
+      pressed(tile, key === items[index]?.key && sameProject(entry, currentProject))
       item.append(tile)
       if (group === 'My scenes' || group === 'Drafts') {
         item.append(
@@ -482,7 +596,7 @@ function browse(group: Playlist = selection, page?: number, query = activeSearch
       const playSet = button(
         'Play all ' + items.length,
         () => {
-          load(decode(items[0].code)!, group, items[0].key, text)
+          load(restoreProject(items[0])!, group, items[0].key, text)
           if (!watching) mode(false)
           if (!sound.active && !sound.pending) void play(sound.kind)
           toggleDrift()
@@ -540,7 +654,8 @@ function browse(group: Playlist = selection, page?: number, query = activeSearch
   show(page)
 }
 get('#scenes').onclick = () => browse()
-get('#share').onclick = () =>
+function shareScene() {
+  const title = get('#title').textContent!
   share(
     scene,
     (time) => {
@@ -552,12 +667,22 @@ get('#share').onclick = () =>
     target,
     accept,
     thumbnail,
-    get('#title').textContent!,
+    title,
+    gpu ? () => {
+      dirty = true
+      openCapture(art, sound, frozen, shareScene, saveMedia)
+    } : undefined,
   )
+}
+get('#share').onclick = shareScene
 get('#accept').onclick = () => {
   openInvite = false
   updateInvite()
   void play('demo')
+}
+get('#seeGesture').onclick = () => {
+  openInvite = false
+  mode(true)
 }
 get('#dismiss').onclick = () => {
   openInvite = false
@@ -581,7 +706,7 @@ function updateInvite() {
   }
   const text = target
     ? 'Start your song in ' + Math.ceil(distance / 1000) + 's'
-    : 'Shared scene · Try your music'
+    : (session.received?.title || 'Shared scene') + ' · Try your music'
   if (text !== displayed) {
     get('#inviteText').textContent = displayed = text
   }
@@ -589,6 +714,7 @@ function updateInvite() {
   if (target || openInvite) document.body.classList.remove('sleep')
   if (!target && distance <= 0 && sharedClock) wake()
   get('#accept').hidden = !!target
+  get('#seeGesture').hidden = !!target || !scene.loop
 }
 function audioPanel() {
   const l = box('list')
@@ -653,14 +779,17 @@ function audioPanel() {
 function promptText() {
   if (frozen) return 'Picture frozen · Choose Animate to start'
   if (!scene.layers.length && !editing) return 'Open Make to add a layer'
-  if (editing) return scene.loop ? 'Gesture loops in Make only' : 'Drag the picture to play'
-  if (!sound.active && !sound.pending) return 'Press Play or open Sound to use the mic'
-  const lesson = currentLesson()
-  if (lesson) return lesson.cue
+  if (editing) return scene.loop ? 'Loop playing · Drag to take over' : 'Drag the picture to play'
+  if (sound.pending) return 'Starting sound…'
+  if (!sound.active) return sound.builtIn
+    ? 'Preview · Play Sunroof or choose Sound → Room mic'
+    : 'No sound yet · Press Play or choose Sound'
+  const study = studies[sceneIndex()]
+  if (lessons.some(l => l === study)) return study.cue
   if (sound.kind === 'mic') {
-    return studies[sceneIndex()]?.cue ?? 'Clap, sing or play a speaker nearby'
+    return study?.cue ?? 'Try a clap or play a song nearby'
   }
-  return sound.live ? 'Listening on this device' : 'Tap the picture to hide controls'
+  return sound.live ? 'Listening on this device' : 'Drag to play · Tap to hide controls'
 }
 function transport() {
   const live = sound.active || sound.pending
@@ -669,7 +798,12 @@ function transport() {
   get('#play').setAttribute('aria-label', label)
   get('#play').title = label
   get('#track').textContent = sound.pending ? 'Starting…' : sound.title
-  get('#source').setAttribute('aria-label', 'Audio source · ' + sound.title)
+  const status = sound.pending ? 'Sound' : !sound.active ? 'Preview' : sound.live ? 'Listening' : 'Playing'
+  const state = get('#soundState')
+  state.textContent = sound.active ? status : 'Sound'
+  state.classList.toggle('active', sound.active)
+  get('#source').setAttribute('aria-label', 'Sound · ' + status + ' · ' + sound.title)
+  get('#source').title = 'Choose sound source'
   const rec = get('#record')
   rec.classList.toggle('busy', !!gesture)
   rec.setAttribute(
@@ -803,7 +937,7 @@ function loopTick() {
       checkpoint()
       scene.loop = path
       changed()
-      notify('Looping in Make · Perform follows the sound.')
+      notify('Gesture saved · Loops in Make and Perform')
     } else notify('No gesture yet. Draw while the bars fill.')
     transport()
   }
@@ -1025,6 +1159,7 @@ let duration = 30,
   onBeat = false
 let changeBeat = 0
 function mode(make: boolean) {
+  resumeWaves()
   budget.reset()
   if (!make && editing) editor.cancelLink()
   clearEdit()
@@ -1055,9 +1190,10 @@ function mode(make: boolean) {
     'aria-label',
     make
       ? 'Interactive picture. Drag, tap or use arrow keys.'
-      : 'Music visualization. Tap for controls or double tap for fullscreen.',
+      : 'Music visualization. Drag to play, tap for controls or double tap for fullscreen.',
   )
   if (make) {
+    openInvite = false
     if (changedInWatch) {
       editor.reset()
       changed(false, selection !== 'Drafts')
@@ -1092,10 +1228,6 @@ function fullscreen() {
 }
 function sleep() {
   if (!watching || dialog.open || target) return
-  if (openInvite) {
-    openInvite = false
-    updateInvite()
-  }
   clearTimeout(hide)
   art.focus({ preventScroll: true })
   document.body.classList.add('sleep')
@@ -1142,7 +1274,7 @@ document.addEventListener('fullscreenchange', () => {
 // mouse-only events. Touch produces compatibility mouse events on release.
 let revealedByMove = -Infinity
 function mouseActivity() {
-  if (!watching) return
+  if (!watching || pointerId !== -1) return
   if (document.body.classList.contains('sleep')) revealedByMove = performance.now()
   touchOverlay = false
   wake()
@@ -1283,7 +1415,7 @@ function traverse(offset: number, automatic = false) {
   const nextIndex = i < 0 ? (offset > 0 ? 0 : list.length - 1) : (i + offset + list.length) % list.length
   const item = list[nextIndex]
   position = nextIndex + 1 + '/' + list.length
-  if (item.key === list[i]?.key && item.code === encode(scene)) {
+  if (item.key === list[i]?.key && sameProject(item, project(scene))) {
     if (automatic) pin()
     return
   }
@@ -1293,11 +1425,15 @@ function traverse(offset: number, automatic = false) {
     changedInWatch = true
   }
   selectedKey = item.key
+  openInvite = resumed = false
+  updateInvite()
   changeBeat = 0
   driftAt = performance.now()
   if (dissolve && !reduced()) gpu?.transition()
   if (!automatic) retryScene()
-  scene = decode(item.code)!
+  scene = restoreProject(item)!
+  const guest = 'receivedTitle' in item && item.receivedTitle ? { title: item.receivedTitle } : undefined
+  session = beginScene(scene, guest, selection === 'Drafts' ? item.name : undefined)
   gesture = null
   resetPhase()
   dirty = true
@@ -1309,8 +1445,19 @@ get('#next').onclick = () => traverse(1)
 get('#drift').onclick = toggleDrift
 window.addEventListener('resize', measure)
 function move(e: PointerEvent) {
-  if (watching) return
   if (e.pointerId !== pointerId) return
+  if (watching) {
+    if (!press) return
+    if (!press.dragged) {
+      // Only a deliberate drag takes the stage from the music or a loop.
+      // Remember crossings even when a stroke ends back where it started.
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 10) return
+      press.dragged = true
+      lastTap = undefined
+      if (!frozen) sleep()
+    }
+    if (frozen) return
+  }
   pointer = [
     clamp((e.clientX - layout.x) / layout.unit, -1.6, 1.6),
     clamp((e.clientY - layout.y) / layout.unit, -1, 1),
@@ -1328,21 +1475,20 @@ function ring(x: number, y: number) {
 // Use the completed click (a user activation on touch as well). Browsers
 // that synthesize no dblclick on touch still deliver the two taps.
 let lastTap: { x: number; y: number; at: number } | undefined
-let press: { x: number; y: number; touch: boolean } | undefined
+let press: { x: number; y: number; touch: boolean; dragged: boolean } | undefined
 art.onclick = (e) => {
   if (!watching) return
-  if (press && e.detail && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) {
+  const start = press
+  press = undefined
+  if (start?.dragged || (start && e.detail && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10)) {
     lastTap = undefined
-    wake()
     return
   }
-  touchOverlay = !!press?.touch
-  const double = touchOverlay
-    ? lastTap &&
-      e.timeStamp - lastTap.at < 380 &&
-      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 32
-    : e.detail === 2
-  lastTap = touchOverlay && !double ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
+  touchOverlay = !!start?.touch
+  const double = lastTap && (touchOverlay
+    ? e.timeStamp - lastTap.at < 380 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 32
+    : e.detail === 2)
+  lastTap = double ? undefined : { x: e.clientX, y: e.clientY, at: e.timeStamp }
   if (double) fullscreen()
   // A small movement just ahead of the click can already have woken
   // the controls. Treat the pair as a single reveal.
@@ -1356,7 +1502,10 @@ art.onclick = (e) => {
 }
 art.onpointerdown = (e) => {
   if (watching) {
-    press = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }
+    if (!e.isPrimary || e.button !== 0 || pointerId !== -1) return
+    press = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', dragged: false }
+    pointerId = e.pointerId
+    art.setPointerCapture(pointerId)
     return
   }
   if (editing && editor.paint(e, mod)) return
@@ -1491,7 +1640,7 @@ function paintMeter() {
       4 +
       (sound.active
         ? 38 * Math.max(s[4 * j + 3], s[4 * j + 4])
-        : [5, 14, 28, 16, 5, 22, 35, 19, 11, 26, 17, 5, 15, 3][j])
+        : 0)
     meter.fillRect(j * 6 + 1, 22 - h / 2, 3, h)
   }
   if (tempoValue?.isConnected && !tempoValue.dataset.tapping) {
@@ -1545,7 +1694,9 @@ function frame(time: number) {
       const follow = scene.autoTempo && sound.active && !sound.builtIn && !gesture
       rhythm.update(Math.max(0, seconds), follow ? sound.bank : undefined)
     }
-    const path = sample(editing ? scene.loop : '', (rhythm.beats % 16) / 16)
+    // Live input temporarily overrides playback. Keep the loop on the song's
+    // clock so releasing a drag rejoins it in time without writing an edit.
+    const path = sample(scene.loop, (rhythm.beats % 16) / 16)
     const goal = pointer[2] || gesture ? pointer : [(path[0] - 0.5) * 3.2, (path[1] - 0.5) * 2, path[2]]
     if (!held && goal[2]) {
       touch[0] = goal[0]
@@ -1561,6 +1712,7 @@ function frame(time: number) {
     for (let j = 0; j < 3; j++)
       if (j === 2 || goal[2])
         touch[j] += (goal[j] - touch[j]) * (1 - Math.exp(-dt / (goal[2] ? 0.028 : 0.115)))
+    if (!goal[2] && touch[2] < 0.001) touch[2] = 0
     const displayed = editor.displayed(scene)
     const need =
       !frozen &&
@@ -1626,7 +1778,20 @@ function frame(time: number) {
       recover('Couldn’t render this scene. Try a simpler preset or fewer effects.')
       return
     }
-    if (!document.body.dataset.drawn) document.body.dataset.drawn = 'true'
+    captureFrame()
+    if (!document.body.dataset.drawn) {
+      document.body.dataset.drawn = 'true'
+      if (resumed && embedded) {
+        const original = invitation(embedded)
+        if (original) {
+          notify('Resumed your edits', 10000)
+          get('#notice').append(button('Open original', () => {
+            clearEdit()
+            accept(original.scene, 0, original.title)
+          }, 'reset'))
+        }
+      }
+    }
     if (failures && (stable += dt) >= 60) failures = 0
     reset = dirty = false
   }
@@ -1645,6 +1810,7 @@ let retryAt = Infinity,
   failures = 0,
   stable = 0
 function recover(message: string, memory = false) {
+  window.dispatchEvent(new Event('prismCaptureLost'))
   const old = gpu
   gpu = undefined
   old?.destroy()
@@ -1673,6 +1839,13 @@ function graphicsError(message: string, retry = false) {
   const box = get('#error')
   box.hidden = false
   box.textContent = message
+  box.append(
+    el('small', '', 'You can still open this scene on a device with WebGPU.'),
+    button('Get scene code', () => {
+      const guest = session.received
+      showRecoveryCode(scene, guest?.code === encode(scene) ? guest.title : undefined)
+    }, 'copy'),
+  )
   if (retry)
     box.append(
       button('Retry graphics', () => {
@@ -1698,7 +1871,6 @@ async function launch() {
 
     reset = true
     dirty = true
-    if (!document.body.dataset.ready) changed(false, !!incoming)
     r.lost.then(() => {
       if (gpu !== r) return
       recover('Graphics stopped. Your scene is still here.')
@@ -1712,10 +1884,13 @@ async function launch() {
     else graphicsError(message, !!navigator.gpu)
   }
 }
+changed(false, !!incoming)
 mode(!scene.layers.length && !incoming)
 resetPhase()
 transport()
 updateInvite()
 if (initial && !incoming) notify('Couldn’t read that scene. Opening your last picture.')
+else if (library.damaged) notify('Some inactive masks could not be read. Your active settings are still available.', 8000)
+else if (library.memory) notify(storageWarning, 8000)
 void launch()
 requestAnimationFrame(frame)

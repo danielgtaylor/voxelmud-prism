@@ -15,6 +15,7 @@ export class Shockwaves {
     limit: number,
     start = 0,
     send = false,
+    manualOnly = false,
   ) {
     if (!dt) return
     this.age += dt
@@ -24,7 +25,9 @@ export class Shockwaves {
     // Fade the oldest front before the next impact can replace it.
     if (this.count === 4 && this.age >= 0.14) this.count--
     else if (this.count === 4) f[15] *= (0.14 - this.age) / (0.14 - this.age + dt)
-    this.trough = Math.min(trigger, this.trough)
+    // Keep listening during manual preview. A sustained note must not
+    // look like a fresh attack when automatic launches come back.
+    this.trough = manualOnly ? trigger : Math.min(trigger, this.trough)
     if (send || (this.age >= 0.14 && trigger - this.trough > 0.17)) {
       this.age = 0
       f.copyWithin(4, 0, 12)

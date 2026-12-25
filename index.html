@@ -9,6 +9,8 @@
   </head>
   <body>
     <canvas id="art" aria-label="Music visualization. Tap to reveal controls." tabindex="0"></canvas>
+    <div id="opening" role="status">Opening scene…</div>
+    <div id="wavePulse" hidden aria-hidden="true"></div>
     <div id="shade"></div>
     <header>
       <div class="left">
@@ -18,7 +20,7 @@
         </div>
         <button id="scenes" title="Browse presets">
           <i data-i="grid"></i>
-          <span class="dockLabel"><small id="listName">Preset</small><span id="title">Hyperbloom</span></span><i data-i="down"></i>
+          <span class="dockLabel"><small id="listName">Preset</small><span id="title">Opening…</span></span><i data-i="down"></i>
         </button>
       </div>
       <nav id="modes" class="glass">
@@ -27,7 +29,7 @@
       </nav>
       <div class="tools">
         <button id="heart" aria-label="Favorite"><i data-i="heart"></i></button>
-        <button id="share" class="glass" aria-label="Share scene">
+        <button id="share" class="glass" aria-label="Share scene or export an image or video">
           <i data-i="share"></i><span>Share</span>
         </button>
         <button id="watch" aria-label="Fullscreen"><i data-i="expand"></i></button>
@@ -35,7 +37,9 @@
     </header>
     <button id="timing" hidden></button>
     <div id="invite" class="glass" hidden>
-      <span id="inviteText">A shared scene</span><button id="accept" class="primary">Play demo</button
+      <span id="inviteText">A shared scene</span>
+      <button id="seeGesture" hidden>Edit loop in Make</button>
+      <button id="accept" class="primary">Play demo</button
       ><button id="dismiss" aria-label="Dismiss"><i data-i="close"></i></button>
     </div>
     <main id="studio" class="glass" hidden>
@@ -44,14 +48,14 @@
         <button id="redo" aria-label="Redo" disabled><i data-i="redo"></i></button>
         <button id="newScene" aria-label="New blank preset"><i data-i="plus"></i>New</button>
         <button id="shuffle" title="Gently shuffle the whole scene"><i data-i="dice"></i>Remix</button>
-        <button id="save"><i data-i="save"></i>Save</button>
+        <button id="save" aria-label="Save scene on this device"><i data-i="save"></i>Save</button>
       </div>
       <div id="layerbar"></div>
       <div id="editor"></div>
     </main>
     <div id="lower">
       <div id="modbar" class="glass" hidden></div>
-      <div id="prompt"><span>Drag to play</span></div>
+      <div id="prompt"><span></span></div>
       <div id="bars" aria-hidden="true" hidden></div>
       <div id="dock" class="glass">
         <div id="screenTools">
@@ -63,7 +67,7 @@
         <div class="sound">
           <button id="play" aria-label="Play Sunroof"><i data-i="play"></i></button>
           <button id="source">
-            <canvas id="meter" width="84" height="44"></canvas><span class="dockLabel"><small>Sound</small><span id="track">Sunroof</span></span><i data-i="down"></i>
+            <canvas id="meter" width="84" height="44"></canvas><span class="dockLabel"><small id="soundState">Sound</small><span id="track">Sunroof</span></span><i data-i="down"></i>
           </button>
         </div>
         <div class="divider"></div>

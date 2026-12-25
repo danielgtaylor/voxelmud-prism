@@ -426,6 +426,7 @@ async function initialize(
   }
   const live = simulation()
   const sent = new WeakSet<Block>()
+  let manualWave: Block | undefined
   // Three full-size scratch surfaces suffice even at the layer boundary.
   // State is keyed by block identity so a reorder cannot borrow a sibling's trail.
   function pool(w: number, h: number, preview = false, quality = 1) {
@@ -454,6 +455,7 @@ async function initialize(
     let previous: Surface | undefined
     let depth: GPUTexture | undefined
     let clouds: Surface | undefined
+    let steerX = 0, steerY = 0
     const fresh = (a: Surface, b?: Surface) =>
       scratch[0] !== a && scratch[0] !== b
         ? scratch[0]
@@ -510,6 +512,14 @@ async function initialize(
         const encoder = device.createCommandEncoder()
         if (reset && dissolve.fade > 0) dissolve.fade = 1
         const unit = Math.min(w, h * 1.45) / 2.9
+        // Keep the camera softer than the brush. Steering offsets only this
+        // frame, never the path, authored controls or accumulated speed.
+        if (reset) steerX = steerY = 0
+        const pressure = touch[2] * (calm ? 0.3 : 1)
+        const follow = 1 - exp(-dt * (calm ? 5 : 10))
+        steerX += (touch[0] * pressure - steerX) * follow
+        steerY += (touch[1] * pressure - steerY) * follow
+        if (!pressure && abs(steerX) + abs(steerY) < 0.0001) steerX = steerY = 0
         let index = 0
         used.clear()
         const read = (r: Route) => knobs.get(r) ?? r.base / 100
@@ -583,12 +593,19 @@ async function initialize(
           f[453] = h
           f[454] = w / (unit * 2)
           f[455] = h / (unit * 2)
+          if (id === 5) {
+            // Turn the reflected slice and slide its pivot.
+            a[1] += steerX * 0.12
+            a[4] += steerY * 0.18
+          }
           if (id === 7) {
             const roll = (reset ? 0 : (rolls.get(b) ?? 0)) + (a[8] - 0.5) * dt * (calm ? 0.6 : 2.8)
             rolls.set(b, roll)
             f[16] = roll
             f[19] = calm ? 0.35 : 1
             if (b.mode >= 4) {
+              f[8] = steerX
+              f[9] = steerY
               palette(f, s, 0)
               bendTrack(f, phase, s.seed, a[6] * f[19], a[7] * f[19])
               return f
@@ -599,6 +616,8 @@ async function initialize(
             const wander = a[7] * (calm ? 0.33 : 1)
             f[17] = wander * (0.32 * sin(t) + 0.14 * sin(1.73 * t + 1.8) + 0.09 * cos(t * 0.41))
             f[18] = wander * (0.29 * cos(0.83 * t) + 0.14 * sin(1.39 * t) - 0.08 * sin(2.07 * t))
+            f[17] += steerX * 0.34
+            f[18] += steerY * 0.44
           }
           if (!isWatercolor(b) && (source || id === 24 || (id >= 33 && id <= 36)))
             palette(f, s, source ? a[5] : 0)
@@ -627,7 +646,12 @@ async function initialize(
             f[450] = b.motion
             if (b.motion) f[447] = 0
             if (reset || !flights.has(b)) flights.set(b, new FlightPath())
-            flights.get(b)!.advance(f, phase + s.seed * 0.91)
+            flights.get(b)!.advance(f, phase + s.seed * 0.91, steerX, steerY)
+            if (b.mode === 1) {
+              f[8] = touch[0]
+              f[9] = touch[1]
+              f[10] = pressure
+            }
             return f
           }
           if (source) {
@@ -657,6 +681,11 @@ async function initialize(
             f[21] = a[4]
             f[39] = rate
             f.set(touch, 8)
+            if (isCloud(b)) {
+              // Globe, Pendulum, Torus and Galaxy rotate in depth.
+              f[8] = steerX
+              f[9] = steerY
+            } else if (id === 0 && b.mode === 10) f[10] = pressure
             if ((id === 1 && b.mode === 3) || isInk(b) || isWatercolor(b)) {
               // Invert the source's position and rotation before simulation.
               const x = touch[0] - (a[7] - 0.5) * 2 * f[454],
@@ -758,6 +787,7 @@ async function initialize(
                 2 * (waveExtent[b.mode] ?? 1) * hypot(f[454], f[455]) + 1.5,
                 a[8],
                 !preview && sent.delete(b),
+                !preview && b === manualWave,
               )
               if (!waves.count) continue
               f[15] = waves.count
@@ -1062,8 +1092,19 @@ async function initialize(
   let lastSizeChange = 0
   return {
     lost: device.lost,
-    sendWave(b: Block) {
+    clearWaves(b: Block) {
+      live.fronts.delete(b)
+      sent.delete(b)
+    },
+    sendWave(b: Block, isolate = false) {
+      if (b.id === 28 && (isolate || manualWave !== b)) {
+        live.fronts.delete(b)
+        manualWave = b
+      }
       sent.add(b)
+    },
+    resumeWaves() {
+      manualWave = undefined
     },
     transition() {
       main?.transition()

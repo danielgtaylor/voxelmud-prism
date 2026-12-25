@@ -23,9 +23,9 @@ The numbers are starting slider percentages, before links. A layer added on top 
 | **Geode** | Textures | A repeating crystal grows facets inside facets. Bend turns the folds. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 3 · Deep end |
 | **Globe** | Point clouds | A sphere of beads follows the spectrum. Turn Tilt to see the far side. | Size 54 · Speed 32 · Density 44 · Tilt 61 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 67 · Bead size 48 | 1 · Blue marble |
 | **Pendulum** | Point clouds | Swing the beads into sweeping arcs. Try a long trail with Feedback. | Size 54 · Speed 32 · Density 44 · Tilt 61 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 67 · Bead size 48 | 1 · Light harp |
-| **Torus** | Point clouds | A ring of beads twists around its own axis. Link Twist to the bass. | Size 54 · Speed 32 · Density 44 · Tilt 61 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 67 · Bead size 48 | 1 · Candy coil |
+| **Torus** | Point clouds | Drag to tilt a ring of beads. Link Twist to the bass. | Size 54 · Speed 32 · Density 44 · Tilt 61 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 67 · Bead size 48 | 1 · Candy coil |
 | **Galaxy** | Point clouds | Spiral arms of stars react to different frequencies. Try a slow change in Density. | Size 54 · Speed 32 · Density 44 · Tilt 61 · Twist 42 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 67 · Bead size 48 | 1 · Star drive |
-| **Skyline** | Scenes | One frequency lifts each tower. Let a drum hit light the Windows. | Size 50 · Speed 32 · Height 45 · Streets 29 · Heading 61 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 74 · Windows 42 | 1 · Block party |
+| **Skyline** | Scenes | One frequency lifts each tower. Drag to raise a wave of buildings. | Size 50 · Speed 32 · Height 45 · Streets 29 · Heading 61 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 74 · Windows 42 | 1 · Block party |
 | **Ridgelines** | Scenes | Layers of mountains follow the waveform. Try a voice on the Sun. | Size 50 · Speed 34 · Sun 46 · Peaks 45 · Parallax 55 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 72 · Horizon 50 | 1 · Long shadows |
 | **Tracks** | Scenes | Beads slide along rails. Use a Stepper on Switch to change their path. | Size 50 · Speed 43 · Width 48 · Switch 38 · Travel 55 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 57 · Beads 44 | 1 · Switchboard |
 | **Mosaic** | Scenes | A wall of colored glass catches the beat. Raise Bevel to lift the edges. | Size 50 · Speed 38 · Seams 38 · Light 45 · Drift 49 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 70 · Bevel 52 | 2 · Glassworks |
@@ -41,7 +41,7 @@ Watercolor has five brush inputs in palette order. They start linked to instrume
 | **Grid** | Shapes | Follow lit lanes into a tunnel. Bend twists the lanes and Drift moves the vanishing point. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 2 · Star drive |
 | **Stars** | Shapes | Layers of tiny lights fly past. Raise Detail for a denser sky. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 3 · Sky parade |
 | **Prism** | Shapes | A spinning crystal folds light around its center. Try sharp hits on Detail. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 2 · Party cannon |
-| **Jelly** | Shapes | Soft reflective blobs stretch and merge. Try pulling one in Make. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 3 · Flashbulb |
+| **Jelly** | Shapes | Soft reflective blobs stretch and merge. Try pulling one across the picture. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 3 · Flashbulb |
 | **Orbits** | Shapes | Rippling rings travel outward. Use Drift to move the center. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 3 · Star struck |
 | **Shards** | Shapes | Faceted sparks turn as they fly past. Try a little angular Smear. | Size 50 · Speed 45 · Detail 54 · Bend 40 · Drift 45 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 | 2 · Time machine |
 | **Lanterns** | Brushes | Floating lights each follow a band of sound. Try linking Count to Swell. | Size 48 · Speed 23 · Count 49 · Spread 62 · Drift 44 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Sound 78 · Scatter 43 | 6 · Quicksilver |
@@ -85,9 +85,9 @@ Pens can Follow, Coast or Step. In Step, an assigned trigger replaces the Push s
 
 | Source | Family | What to try | Controls and defaults | Presets · example |
 |---|---|---|---|---|
-| **Cubes** | Flight | Fly between perforated blocks. Fixed holds them still while the music drives the lights. | Zoom 50 · Speed 38 · Block size 70 · Windows 68 · Gaps 29 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 2 · Copper maze |
-| **Clouds** | Flight | Fly through glowing banks of vapor. A voice on Clearing opens a path. | Zoom 50 · Speed 38 · Density 56 · Turbulence 60 · Clearing 47 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 2 · Prism weather |
-| **Basalt** | Flight | A canyon of rock columns grows with the spectrum. Try bass on Height. | Zoom 50 · Speed 38 · Height 48 · Facets 60 · Valley 41 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 1 · Giant steps |
+| **Cubes** | Flight | Drag to steer between blocks. Fixed holds them still while the music drives the lights. | Zoom 50 · Speed 38 · Block size 70 · Windows 68 · Gaps 29 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 2 · Copper maze |
+| **Clouds** | Flight | Drag to part the mist or link Clearing to a voice to open a path. | Zoom 50 · Speed 38 · Density 56 · Turbulence 60 · Clearing 47 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 2 · Prism weather |
+| **Basalt** | Flight | A canyon of rock columns grows with the spectrum. Raise Height for taller peaks. | Zoom 50 · Speed 38 · Height 48 · Facets 60 · Valley 41 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 1 · Giant steps |
 | **Veils** | Flight | The waveform wrinkles sheets of light. Try a slow LFO on Clearing. | Zoom 50 · Speed 38 · Silk 51 · Folds 60 · Clearing 48 · Hue 0 · Opacity 100 · X 50 · Y 50 · Angle 50 · Turns 60 · Bank 42 · Climb 55 · Sound 75 · Light 47 · Haze 50 | 1 · Signal silk |
 
 Cubes offers Moving or Fixed. Fixed holds the structure still during flight. Shape and path links pause, including Angle, Turns, Bank and Climb. Speed and lighting still respond. Switch back to resume those links.
@@ -100,9 +100,9 @@ Every fresh effect gets one starter link. A positive depth increases its setting
 | Effect | Modes | What to try | Controls and defaults | Starter link | Presets · example |
 |---|---|---|---|---|---|
 | **Transform** | — | Move, turn or zoom the picture. Try a slow LFO on X. | Zoom 62 · Angle 55 · X 50 · Y 50 | Bounce → Zoom +10 | 6 · Light harp |
-| **Kaleidoscope** | — | Fold the picture into a rosette. Move Center Y to shift the folds. | Folds 35 · Angle 50 · Spin 54 · Center X 50 · Center Y 50 | Swell → Angle +9 | 8 · Ghost garden |
+| **Kaleidoscope** | — | Fold the picture into a rosette. Drag sideways to turn the slice or up to move its center. | Folds 35 · Angle 50 · Spin 54 · Center X 50 · Center Y 50 | Swell → Angle +9 | 8 · Ghost garden |
 | **Tile** | Reflect, Repeat | Repeat a grid of copies. Reflect makes neighboring edges meet. | Columns 28 · Rows 25 · Offset 5 | Bounce → Offset +20 | 5 · Flashbulb |
-| **Tunnel** | Tube, Coil, Hall, Dive, Bends, Vault | Wrap the picture around a passage. Try Bends to turn corners or Vault for ribs. | Depth 44 · Speed 42 · Twist 55 · Center X 50 · Center Y 50 · Wraps 18 · Bend 16 · Wander 0 · Roll 50 | Bounce → Speed +55 | 10 · Hyperbloom |
+| **Tunnel** | Tube, Coil, Hall, Dive, Bends, Vault | Drag to steer through the passage. Try Bends to turn corners or Vault for ribs. | Depth 44 · Speed 42 · Twist 55 · Center X 50 · Center Y 50 · Wraps 18 · Bend 16 · Wander 0 · Roll 50 | Bounce → Speed +55 | 10 · Hyperbloom |
 | **Mirror** | Left, Right, Both | Reflect a side of the picture. Offset moves the seam and Both folds two axes. | Angle 50 · Offset 50 | Swell → Offset +13 | 9 · Foxfire |
 | **Echo** | Screen, Difference, Lighten, Mix | Overlay a turned copy of this same frame. Try Difference to keep only the mismatches. | Zoom 67 · Angle 54 · Spin 51 · Mirror 80 · Center X 50 · Center Y 50 · Mix 62 | Bounce → Zoom +23 | 5 · Time loom |
 | **Infinity** | Round, Square, Diamond | Nest shrinking copies around a point. Speed at 50% holds the zoom. | Scale 52 · Speed 62 · Turn 54 · Spiral 20 · Center X 50 · Center Y 50 · Depth 68 · Mix 95 | Bounce → Speed +35 | 5 · Candy coil |
@@ -174,7 +174,86 @@ Every effect starts on Everywhere. **Apply to** tests the incoming image before 
 ## Links, clocks and gestures
 Each slider accepts two links. Both combine with its base and the result stays within 0–100%. Adjust amount, attack, release and curve (Linear, Soft or Punch). **Quiet & loud** uses a Drive link to interpolate between two slider settings.
 - **Audio and instrument signals** include Bass, Mids, Highs, Level, Thump, Snap, Tick, Hit, Pulse, Swell, Bright, Voiced, Noise, Pitch, Change, Sub, Low mids, Chord, Air, Bounce, Vocals, Drums, Bass part, Guitar, Vocal start, Drum hit, Bass hit, Guitar pick, Vocal height, Drum shine, Bass height, Guitar shine, Synth, Synth hit, Synth shine, Drive, Build, Return.
-- **Other inputs** include Touch X, Touch Y, Touch, Tempo. Touch and recorded gestures act in Make only. Tempo reflects the scene clock.
+- **Other inputs** include Touch X, Touch Y, Touch, Tempo. Drag in either mode or use a recorded gesture. Touch X increases to the right, Touch Y increases upward and Touch follows contact. Tempo reflects the scene clock.
 - **LFOs** start with two slots and allow up to 8. Choose Sine, Triangle, Saw, Square, Random, Stepper. Set Rate, Depth, Phase and Smooth. Rate is a cycle length in beats (0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256) or seconds (0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 30, 45, 60, 90, 120). The clock can follow the audio or use manual tempo.
 - **On sound** advances Random or the eight-step Stepper. Choose Bounce, Thump, Snap, Tick, Hit, Pulse, Vocal start, Drum hit, Bass hit, Guitar pick, Synth hit, Return. Set threshold, count (1, 2, 4, 8 hits) and glide. Pens and particles can also use those triggers.
 - **Sound settings** separate song volume from music response. Preset links carry the picture and control settings. They do not contain recordings or start microphone capture.
+
+## Preset gestures
+
+Drag right for more Touch X or up for more Touch Y. Touch follows contact anywhere. Each cell lists the layer or Master, tool, slider and signed link amount in Make. A loop plays the same links.
+
+Some sliders use two links to move both ways. In **Party cannon**, Touch X adds up to 44 points of Angle and Touch subtracts 22. Start in the middle to keep the original angle, then slide left or right to aim.
+
+| Preset | Touch X | Touch Y | Touch |
+|---|---|---|---|
+| **Block party** | 1 · Skyline → Streets +48 | 1 · Skyline → Height +58 | 1 · Skyline → Windows +46 |
+| **Blue marble** | 2 · Globe → Twist +56 | 2 · Globe → Density +43 | 2 · Globe → Bead size +32 |
+| **Breakaway** | 1 · Cubes → Gaps -62 | 1 · Cubes → Block size +54 | 1 · Cubes → Windows +43 |
+| **Bumper cars** | 2 · Pinballs → Angle +48 | 2 · Pinballs → Speed +36 | 2 · Pinballs → Stream +44, 2 · Pinballs → Angle -24 |
+| **Candy coil** | Master · Infinity → Spiral +57 | 1 · Torus → Twist +49 | 1 · Feedback → Decay +39 |
+| **Cathedral** | Master · Kaleidoscope → Folds -37 | 2 · Mosaic → Light +58 | 2 · Mosaic → Opacity +54 |
+| **Cipher** | 1 · Mirror → Angle +46 | 1 · Glyph rain → Size -46 | 1 · Glyph rain → Speed +42, 1 · Mirror → Angle -23 |
+| **Copper maze** | 1 · Cubes → Hue +25 | 1 · Cubes → Zoom +34 | 1 · Cubes → Haze -56 |
+| **Cut paper** | 1 · Scan → Drift +74 | 1 · Contour → Width +48 | 1 · Scan → Drift -37, 1 · Scan → Live -43 |
+| **Deep end** | Master · Ripple → Waves +57 | 2 · Pinballs → Gravity -69 | Master · Pixelate → Block size +28 |
+| **Escher** | Master · Infinity → Center X +74 | Master · Infinity → Center Y -74 | Master · Infinity → Spiral +34, Master · Infinity → Center X -37, Master · Infinity → Center Y +37 |
+| **Event horizon** | 2 · Cyclone → X +68 | 2 · Cyclone → Y -68 | 2 · Cyclone → X -34, 2 · Cyclone → Y +34, 3 · Circle → Size +26 |
+| **Firebirds** | 1 · Mirror → Angle +46 | 1 · Fountain → Spread -55 | 1 · Mirror → Angle -23, 2 · Lanterns → Scatter +66 |
+| **Flashbulb** | Master · Print → Angle +80 | Master · Print → Spacing +49 | Master · Posterize → Levels +29, Master · Print → Angle -40 |
+| **Foxfire** | 1 · Mirror → Angle +60 | 1 · Fireworks → Curl +56 | 1 · Feedback → Grow +44, 1 · Mirror → Angle -30 |
+| **Geode** | 1 · Geode → Angle +36 | 1 · Geode → Detail +38 | 1 · Geode → Angle -18, 1 · Refraction → Bend +52 |
+| **Ghost garden** | 1 · Kaleidoscope → Folds +46 | 1 · Feedback → Curl +44 | 1 · Feedback → Decay +26 |
+| **Ghost tide** | 1 · Clouds → Hue +37 | 1 · Clouds → Density -38 | 1 · Clouds → Turbulence +44 |
+| **Giant steps** | 1 · Basalt → Angle +20 | 1 · Basalt → Valley +48 | 1 · Basalt → Zoom -21, 1 · Basalt → Angle -10 |
+| **Glassworks** | 1 · Mosaic → Seams -48 | 1 · Mosaic → Bevel +56 | Master · Liquid → Amount +19 |
+| **Heartbeat** | 1 · Mirror → Angle +50 | 1 · Line → Repeat +34 | 1 · Mirror → Angle -25, 3 · Line → Opacity +68 |
+| **Heat haze** | 1 · Lens → Center X +84 | 1 · Lens → Center Y -84 | 1 · Lens → Radius -47, 1 · Lens → Center X -42, 1 · Lens → Center Y +42 |
+| **High tide** | 2 · Feedback → Pan X +26 | 2 · Sway → Width +36 | 2 · Feedback → Pan X -13, 2 · Feedback → Grow +53 |
+| **Hyperbloom** | 1 · Weave → Twist +46 | Master · Tunnel → Speed +36 | 2 · Dots → Opacity +54 |
+| **Ice garden** | Master · Infinity → Turn +62 | 1 · Kaleidoscope → Folds +32 | Master · Infinity → Turn -31, Master · Infinity → Mix +31 |
+| **Jawbreaker** | 2 · Echo → Mirror +60 | 3 · Lanterns → Scatter +56 | 2 · Jelly → Bend +39 |
+| **Koi pond** | 3 · Riptide → Angle +42 | 2 · Cyclone → Size +37 | 3 · Riptide → Stream +58, 3 · Riptide → Angle -21 |
+| **Laser tag** | 2 · Knot → Angle +56 | 2 · Smear → Length +34 | 1 · Feedback → Curl +38, 2 · Knot → Angle -28 |
+| **Light harp** | 2 · Scan → Drift +70 | 2 · Scan → Slice -64 | 2 · Line → Opacity +56, 2 · Scan → Drift -35 |
+| **Liquid gold** | 1 · Refraction → Spread +66 | Master · Glaze → Depth +48 | 1 · Refraction → Bend +38 |
+| **Live wire** | 1 · Arc → Gap +51 | 1 · Arc → Voltage +52 | 2 · Fireworks → Stream +54 |
+| **Long shadows** | 1 · Ridgelines → Parallax +47 | 1 · Ridgelines → Peaks +51 | 1 · Ridgelines → Horizon -18 |
+| **Love letter** | 1 · Refraction → Angle +70 | 2 · Sparks → Size +63 | 1 · Refraction → Angle -35, 2 · Sparks → Opacity +49 |
+| **Midnight sun** | 2 · Halo → X +84 | 2 · Halo → Y -66 | 2 · Halo → Size +22, 2 · Halo → X -42, 2 · Halo → Y +33 |
+| **Moon jelly** | 2 · Jelly → Bend +56 | 3 · Halo → Spokes +51 | 1 · Riptide → Curl +39 |
+| **Negative space** | 2 · Mirror → Offset +68 | 1 · Threshold → Cutoff +37 | 2 · Mirror → Offset -34, Master · Invert → Mix -56 |
+| **Night garden** | Master · Kaleidoscope → Folds +38 | 1 · Petals → Scatter +51 | 1 · Culture → Hue +32 |
+| **Night swim** | Master · Swirl → Twist -56 | 2 · Lanterns → Scatter +68 | 1 · Refraction → Spread +51 |
+| **Oil slick** | Master · Lens → Center X +94 | Master · Lens → Center Y -94 | Master · Lens → Bulge +41, Master · Lens → Center X -47, Master · Lens → Center Y +47 |
+| **Paper dolls** | 1 · Mirror → Angle +64 | Master · Kaleidoscope → Folds +41 | 1 · Feedback → Curl +36, 1 · Mirror → Angle -32 |
+| **Party cannon** | 2 · Pinballs → Angle +44 | 2 · Pinballs → Gravity -72 | 2 · Pinballs → Stream +58, 2 · Pinballs → Angle -22 |
+| **Pearl dive** | Master · Refraction → Angle +54 | 2 · Riptide → Gravity -22 | 2 · Riptide → Stream +42, Master · Refraction → Angle -27 |
+| **Petri dish** | 1 · Petals → X +88 | 1 · Petals → Y -88 | 1 · Petals → X -44, 1 · Petals → Y +44, 1 · Culture → Glow +47 |
+| **Phantom** | Master · Echo → Center X +84 | Master · Echo → Center Y -84 | Master · Echo → Center X -42, Master · Echo → Center Y +42, Master · Relief → Depth +51 |
+| **Pinball** | Master · Infinity → Spiral +53 | 1 · Tile → Rows +33 | 1 · Feedback → Curl +39 |
+| **Prism weather** | 1 · Clouds → Turbulence -49 | 1 · Clouds → Clearing +42 | 1 · Clouds → Haze -28 |
+| **Quartet** | 1 · Swirl → Twist -47 | 4 · Kaleidoscope → Folds +37 | 2 · Dots → Repeat +31 |
+| **Quicksilver** | Master · Water → Width +48 | Master · Water → Speed -56 | Master · Water → Wake +57 |
+| **Red giant** | 1 · Halo → Twirl +62 | 2 · Sparks → Scatter +78 | 1 · Halo → Opacity +45 |
+| **Risograph** | Master · Print → Angle +84 | Master · Print → Paper -66 | Master · Palette → Offset +33, Master · Print → Angle -42 |
+| **Signal silk** | 1 · Veils → Folds +41 | 1 · Veils → Clearing -42 | 1 · Veils → Zoom +24 |
+| **Silkworm** | 2 · Echo → Angle +54 | 2 · Weave → Count +47 | 2 · Feedback → Curl +32, 2 · Echo → Angle -27 |
+| **Sky parade** | 2 · Fireworks → Hue +48 | 2 · Fireworks → Gravity -61 | 2 · Fireworks → Stream +44 |
+| **Slip gates** | Master · Tunnel → Twist +32 | 1 · Weave → Count +32 | 2 · Fireworks → Stream +43 |
+| **Slipstream** | Master · Tunnel → Bend +47 | Master · Tunnel → Depth +51 | 2 · Bars → Repeat +41 |
+| **Sound barrier** | 3 · Terrain → Bank +24 | 3 · Terrain → Horizon -35 | 3 · Terrain → Crossbars +53 |
+| **Spellbound** | 2 · Type wave → Alphabet +92 | 2 · Type wave → Value +39 | 2 · Type wave → Alphabet -46, 2 · Feedback → Decay +20 |
+| **Spore print** | 1 · Mirror → Angle +60 | 1 · Culture → Twist +52 | 1 · Culture → Glow +41, 1 · Mirror → Angle -30 |
+| **Star drive** | Master · Tunnel → Wraps +31 | Master · Tunnel → Speed +58 | 1 · Feedback → Decay +33 |
+| **Star struck** | 1 · Orbits → Drift +74 | 1 · Orbits → Detail +36 | 1 · Shockwave → Trigger +54 |
+| **Stardust** | Master · Lens → Center X +92 | Master · Lens → Center Y -92 | Master · Lens → Radius +43, Master · Lens → Center X -46, Master · Lens → Center Y +46 |
+| **Starling** | Master · Vortex → Scale +78 | Master · Vortex → Amount +57 | 2 · Sparks → Opacity +44, Master · Vortex → Scale -39 |
+| **Storm eye** | 1 · Swirl → Center X +90 | 1 · Swirl → Center Y -90 | 1 · Swirl → Center X -45, 1 · Swirl → Center Y +45, Master · Infinity → Spiral +48 |
+| **Subway** | Master · Tunnel → Twist +32 | Master · Tunnel → Speed +51 | 3 · Ribbon → Opacity +48 |
+| **Sunken city** | 2 · Circle → X +86 | 3 · Terrain → Height +54 | 1 · Smear → Angle +19, 2 · Circle → X -43 |
+| **Switchboard** | 1 · Tracks → Switch -47 | 1 · Tracks → Travel +44 | 1 · Tracks → Beads +44 |
+| **Time loom** | 1 · Scan → Slice +84 | 1 · Scan → Bend +48 | 1 · Scan → Slice -42, 1 · Echo → Mix +31 |
+| **Time machine** | 1 · Pixelate → Block size +48 | Master · Tunnel → Speed +57 | 1 · Feedback → Decay +32 |
+| **Undertow** | 1 · Riptide → Angle +38 | 1 · Riptide → Gravity -45 | 1 · Riptide → Angle -19, 1 · Feedback → Grow +46 |
+| **Wet paint** | 1 · Watercolor → Hue +67 | 1 · Watercolor → Spray +43 | 1 · Watercolor → Drying -48 |

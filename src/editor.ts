@@ -2,8 +2,9 @@ import { linkSlider } from '../vmkit/web/linkedSlider.ts'
 import { bandColor, sliderSources } from './sliderSources.ts'
 import { readout, showValue } from './feedback.ts'
 import { designDynamics } from './dynamics.ts'
-import { stencil } from './stencil.ts'
+import { paintTools, stencil } from './stencil.ts'
 import { Audition } from './audition.ts'
+import { exampleButton } from './examples.ts'
 import { describe, family, starterEffect, quickPicks } from './guide.ts'
 import {
   fixedCubeControl,
@@ -74,6 +75,7 @@ import { rise, release } from './motion.ts'
 import {
   labelValue,
   focusAfterRender,
+  focusKnob,
   get,
   button,
   tool,
@@ -112,9 +114,9 @@ const descriptions = [
   'Several different notes sounding together',
   'Highest frequencies',
   ...Array(MAX_LFO).fill('Repeating motion'),
-  'Drag right in Make',
-  'Drag up in Make',
-  'Touch or loop contact in Make',
+  'Drag right or record a rightward move',
+  'Drag up or record an upward move',
+  'Active during a drag or the drawn parts of a loop',
   'Beat clock · follows music or manual timing in Sound',
 ]
 descriptions[BOUNCE] = 'Kicks, claps and surges above the recent music level'
@@ -147,9 +149,63 @@ const families = [
   ['Rhythm', [5, 6, 7, 9, 31]],
   ['Texture', [13, 14, 18, 15]],
   ['Frequencies', [16, 1, 17, 2, 3, 19]],
-  ['Motion · Make only', [28, 29, 30]],
+  ['Motion · Drag or loop', [28, 29, 30]],
 ] as const
 const curves = ['Linear', 'Soft', 'Punch']
+const blendHint: Record<string, string> = {
+  Screen: 'Overlapping colors glow brighter. Black lets the lower layers show through.',
+  Add: 'Add the light from both pictures. Bright areas can turn white.',
+  Cutout: 'Bright areas punch holes in the picture below.',
+  Normal: 'Cover the picture below. Lower Opacity to see both layers.',
+  Multiply: 'Darken overlapping colors. White leaves the picture below unchanged.',
+  Difference: 'Matching colors turn black. Different colors stand out.',
+  Mask: 'Show the picture below through the bright parts of this layer.',
+  Lighten: 'Keep the brighter red, green and blue from either layer.',
+  Refract: 'Bend the picture below. Raise Opacity for a deeper bend.',
+}
+function hasLink(b: Block, index: number, label: string) {
+  const r = b.routes[index]
+  return [r, r.secondary].some(l => options[l.band] === label)
+}
+function sunHint(b: Block) {
+  if (hasLink(b, 2, 'Vocals')) return 'The sun follows singing. Tap Vocals and try Test.'
+  if (hasLink(b, 2, 'Voiced'))
+    return 'Voiced hears vowels and instruments. Tap Voiced and switch to Vocals to follow singing.'
+  const r = b.routes[2]
+  return r.band && r.secondary.band
+    ? 'The ridges trace the waveform. Replace a Sun link with Vocals to follow singing.'
+    : 'The ridges trace the waveform. Try linking the Sun to Vocals.'
+}
+function switchHint(b: Block, s: Scene) {
+  const r = b.routes[3]
+  const i = [r, r.secondary].map(l => oscIndex(l.band)).find(n => n >= 0)
+  if (i === undefined) return 'Switch changes tracks. Link it to a repeating motion with an LFO.'
+  const l = s.lfos[i]
+  return 'LFO ' + (i + 1) + ' moves Switch. ' +
+    (!l.on ? 'Turn it on to reroute the beads.' : l.shape === 5
+      ? 'Open it and draw new steps to reroute the beads.' : 'Try the Stepper to draw a new path.')
+}
+type Lesson = {
+  target: Block
+  progress: { tip: string; initial: Block; dismissed: boolean; compared: boolean; complete: boolean }
+}
+function lessonTip({ target: b, progress }: Lesson) {
+  if (progress.complete) {
+    const next = b.id === 28 ? 'Try Hexagon or replay to compare Star and Triangle.'
+      : b.id === 30 ? 'Each slice spreads in rings. Try Rows next.'
+      : 'Higher Decay leaves longer trails. Try changing Zoom.'
+    return 'Lesson complete. ' + next
+  }
+  if (b.id === 28) {
+    const shape = controls(b).variants[b.mode]
+    if (shape === 'Triangle') return 'Triangle selected. Tap Send wave and watch the three corners expand.'
+    if (progress.compared || shape !== 'Star') return 'Choose Triangle, then tap Send wave to compare the outlines.'
+  }
+  if (b.id === 12) return progress.compared
+    ? 'Now raise Decay to 65% or more. Watch the trails grow longer.'
+    : 'Lower Decay to 20% or less. Watch the trails fade faster.'
+  return progress.tip
+}
 const short = (v: number) => (v >= 1000 ? (v / 1000).toFixed(2) + ' s' : Math.round(v) + ' ms')
 // A new assignment should feel the same by drag and by tap. Keep a
 // hand-tuned envelope when switching an existing link to another signal.
@@ -166,7 +222,7 @@ function assignSource(l: Link, id: number, base: number) {
   if (!l.depth) l.depth = base > 65 ? -35 : 35
 }
 type Actions = {
-  lesson: () => string | undefined
+  lesson: () => Lesson | undefined
   scene: () => Scene
   checkpoint: () => void
   changed: () => void
@@ -174,6 +230,8 @@ type Actions = {
   thumb: (s: Scene) => HTMLCanvasElement
   test: (l: Link) => void
   sendWave: (b: Block) => void
+  clearWaves: (b: Block) => void
+  resumeWaves: () => void
 }
 export class Editor {
   opened = 0
@@ -190,6 +248,31 @@ export class Editor {
   private charts: { id: number; graph: HTMLCanvasElement; score: HTMLElement }[] = []
 
   private pad?: ReturnType<typeof stencil>
+  private tools = paintTools()
+  private wave?: { target: Block; message: string }
+  private refreshLesson?: () => void
+  waveStatus(sent?: { target: Block; seconds: number }) {
+    if (sent) {
+      const { target, seconds } = sent
+      const shape = controls(target).variants[target.mode]
+      this.wave = { target, message: shape + ' sent · Manual waves only for ' + seconds + ' seconds' }
+      const lesson = this.a.lesson()
+      if (lesson?.target === target) {
+        if (shape === 'Star') lesson.progress.compared = true
+        if (shape === 'Triangle') lesson.progress.complete = true
+        this.refreshLesson?.()
+      }
+    } else this.wave = undefined
+    this.refreshWave()
+  }
+  private refreshWave() {
+    const status = get('#waveStatus')
+    if (!status) return
+    status.textContent = this.wave?.message ?? ''
+    const resume = get('#resumeWaves')
+    if (document.activeElement === resume && !this.wave) get('#sendWave').focus({ preventScroll: true })
+    resume.hidden = !this.wave
+  }
   paint(e: PointerEvent, mod: Modulator) {
     if (!this.pad || !this.pad.node.isConnected || this.muted()) return false
     this.pad.start(e, mod.knobs)
@@ -233,6 +316,7 @@ export class Editor {
     readout(get('#modbar'), () => 'LFO ' + (this.osc + 1))
   }
   reset() {
+    this.tools = paintTools()
     this.pending = 0
     this.route = -1
     this.opened = 0
@@ -286,6 +370,14 @@ export class Editor {
       },
     })
     slider.id = 'knob-' + i
+    if (id === 12 && i === 0) {
+      const lesson = this.a.lesson()
+      if (lesson?.target === this.target()) slider.addEventListener('change', () => {
+        if (r.base <= 20) lesson.progress.compared = true
+        if (lesson.progress.compared && r.base >= 65) lesson.progress.complete = true
+        this.refreshLesson?.()
+      })
+    }
     root.classList.add('rail')
     if (fixedCubeControl(this.target(), i)) {
       const state = el('small', '', r.band || r.secondary.band ? 'Paused' : 'Fixed')
@@ -298,6 +390,7 @@ export class Editor {
       this.route = i
       this.slot = slot
       this.draw(true)
+      get('.mapping .back').focus({ preventScroll: true })
     }
     if (this.pending || !main) {
       const add = button(
@@ -397,16 +490,14 @@ export class Editor {
     const done = () => {
       this.route = -1
       this.draw(true)
-      const knob = get('#knob-' + i)
-      const section = knob?.closest('details')
-      if (section) section.open = true
-      knob?.focus({ preventScroll: true })
-      knob?.scrollIntoView({ block: 'nearest' })
+      focusKnob(i)
     }
     const b = this.target()
     const title = controls(b).labels[i]
     const back = button('Done', done, 'back', 'back')
     const test = button('Test', () => this.a.test(l), 'play', 'quiet')
+    test.setAttribute('aria-label', l.band ? 'Test ' + options[l.band] + ' on ' + title : 'Test ' + title)
+    test.title = l.band ? 'Pulse ' + options[l.band] + ' on ' + title + ' without editing' : 'Choose a source to test it'
     this.testButton = test
     test.disabled = !l.band
     const main = box(
@@ -428,12 +519,25 @@ export class Editor {
           'mutedCard wide',
         ),
       )
-    main.append(slots)
+    const example = exampleButton(b, this.a.thumb, { index: i, link: l })
+    const hint = el('small', 'slotHint', 'A + B move this slider. Tap a number to type.')
+    main.append(example ? box('spread', hint, example) : hint, slots)
+    const limit = el('small', 'limitHint')
+    function updateLimit() {
+      const room = l.depth >= 0 ? 100 - r.base : r.base
+      limit.hidden = !l.band || isHueControl(b.id, i) || room >= Math.abs(l.depth)
+      if (!limit.hidden) {
+        const more = l.depth >= 0 ? 'Lower' : 'Raise'
+        limit.textContent = room + (room === 1 ? ' point' : ' points') + ' from rest to ' +
+          (l.depth >= 0 ? '100%' : '0%') + '. ' + more + ' the resting value for more movement.'
+      }
+    }
     const base = control(
       'Resting value',
       r.base,
       (v) => {
         r.base = v
+        updateLimit()
         this.a.changed()
       },
       (v) => v + '%',
@@ -454,9 +558,14 @@ export class Editor {
     base.style.setProperty('--band', bandColor(l.band))
     this.markers.push({ id: i, track })
     main.append(base)
+    updateLimit()
+    main.append(limit)
     const change = (name: 'depth' | 'release' | 'attack') => (v: number) => {
       l[name] = v
-      if (name === 'depth' && sourceIndex >= 0) track.setDepth(sourceIndex, v)
+      if (name === 'depth' && sourceIndex >= 0) {
+        track.setDepth(sourceIndex, v)
+        updateLimit()
+      }
       this.a.changed()
     }
     if (l.band) {
@@ -540,7 +649,7 @@ export class Editor {
         '',
         l.band
           ? options[l.band] + ' · ' + descriptions[l.band]
-          : 'Choose what moves ' + title + '. You can use two links at once.',
+          : 'Try Bounce for kicks and claps, or an LFO for repeating motion.',
       ),
     )
     if (l.band)
@@ -551,6 +660,7 @@ export class Editor {
             const removed = options[l.band]
             this.mutate(() => assignSource(l, 0, r.base))
             this.mount.scrollTop = 0
+            get('.mapping .switch button[aria-pressed="true"]').focus({ preventScroll: true })
             edited('Unlinked ' + removed + ' from ' + title)
           },
           undefined,
@@ -573,6 +683,7 @@ export class Editor {
           if (id) {
             this.a.test(l)
             this.mount.scrollTop = 0
+            this.testButton?.focus({ preventScroll: true })
           }
         })
         b.title = descriptions[id] ?? options[id]
@@ -632,7 +743,7 @@ export class Editor {
       .filter((p) => p.scene.custom.length)
       .map(({ name, scene }) => ({ name, stops: scene.custom }))
     this.audition.open(
-      'Palettes',
+      'Palettes · All layers and brush colors',
       () =>
         [...colors, ...extra].map(({ name, stops }, i) => ({
           title: name,
@@ -797,6 +908,11 @@ export class Editor {
       return {
         title: name(b),
         scene: example,
+        // Show the source clearly on the tile. The full-size audition still
+        // shows the actual stack, blend and opacity that Apply will keep.
+        thumbnail: !adding && (action === 'replace' || s.layers.length)
+          ? { ...s, layers: [layer(b)], master: [] }
+          : undefined,
         note:
           describe(b) +
           (previous
@@ -864,8 +980,11 @@ export class Editor {
       () => variants,
       (pick) => {
         this.mutate(() => {
-          source.layers = pick.scene.layers
-          source.master = pick.scene.master
+          // Remix varies only resting values. Keep the original blocks so
+          // lessons and running effects stay attached to the same controls.
+          blocks(pick.scene).forEach((b, i) => {
+            b.routes.forEach((r, j) => { all[i].routes[j].base = r.base })
+          })
         })
         edited(pick.title + ' applied')
       },
@@ -939,6 +1058,9 @@ export class Editor {
     card.append(bar)
     if (!open) return card
     const inside = box('inside')
+    const example = this.pending ? undefined : exampleButton(b, this.a.thumb)
+    const lesson = this.a.lesson()
+    if (lesson?.target === b) inside.append(this.lessonStep(lesson))
     const muted = this.muted()
     if (muted)
       inside.append(
@@ -952,24 +1074,25 @@ export class Editor {
     if (source) {
       const l = s.layers[this.layerIndex]
       const blend = this.select(blends, l.blend, (i) => this.mutate(() => (l.blend = i)), 'Layer blend')
-      const replace = button(
-        'Change source',
-        () => this.choose('replace', sourceIDs.indexOf(b.id)),
-        'shape',
-        'quiet',
-      )
-      inside.append(box('spread', replace, this.layerIndex ? blend : el('small', '', 'Base layer')))
-      if (this.layerIndex && blends[l.blend] === 'Refract')
-        inside.append(
-          el('small', '', 'This layer bends the picture below it. Turn up Opacity for a deeper bend.'),
-        )
+      const replace = button('', () => this.choose('replace', sourceIDs.indexOf(b.id)), 'shape', 'quiet')
+      const caption = el('span', 'sourceCaption', 'Change source')
+      replace.append(caption)
+      const position = this.layerIndex
+        ? box('blendMode', el('small', '', 'Blend'), blend)
+        : el('small', '', 'Base layer')
+      if (example && !this.layerIndex) caption.append(position)
+      inside.append(box('spread', replace, example ?? position))
+      if (example && this.layerIndex) inside.append(position)
+      if (this.layerIndex)
+        inside.append(el('small', 'motionHint', blendHint[blends[l.blend]]))
       if (b.id === FLIGHT) {
         const hints = [
           b.motion
             ? 'The blocks stay put and the camera stays level. Shape and path links pause. Music still drives speed and light.'
             : 'Beats resize individual cubes. Raise Windows to see through the walls.',
-          'The music grows clouds ahead of you. Open a path with Clearing or dive into the mist.',
-          'Each rock listens to a frequency. Raise Height to fly between the peaks.',
+          'The music grows clouds ahead of you. Drag to part the mist or open a path with Clearing.',
+          hasLink(b, 2, 'Bass') ? 'Bass lifts the columns. Drag the Bass amount sideways to change how high they jump.'
+            : 'Each rock listens to a frequency. Raise Height to fly between the peaks.',
           'Notes fold the colored curtains. Let a slow LFO change Clearing to fly in and out of the folds.',
         ]
         inside.append(
@@ -997,8 +1120,8 @@ export class Editor {
       } else if (isLandscape(b)) {
         const hints = [
           'Each tower listens to one frequency. Try linking Windows to a drum hit.',
-          'The ridges carry the waveform. Try linking the Sun to Vocals.',
-          'Switch turns the tracks. Drop a random or stepped LFO on it to reroute the beads.',
+          sunHint(b),
+          switchHint(b, s),
           'Sound lights individual panes. Link Bevel to a bright sound for flashes along the edges.',
           'The waveform connects the two ends. Link Gap to Bass and Forks to a clap.',
         ]
@@ -1180,23 +1303,32 @@ export class Editor {
     } else {
       const change = button('Change effect', () => this.choose('swap'), 'layers', 'quiet')
       change.title = 'Preview a replacement here. Keep the mask and matching controls.'
-      inside.append(change)
+      inside.append(example ? box('spread', change, example) : change)
     }
     if (b.id === 8 || b.id === 28) {
       const shape = this.select(
         d.variants,
         b.mode,
         (i) => {
+          if (b.id === 28 && lesson?.target === b) {
+            this.a.clearWaves(b)
+            if (this.wave?.target === b) this.wave.message = 'Manual preview · Tap Send wave'
+          }
           this.mutate(() => (b.mode = i))
-          if (b.id === 28 && !this.muted()) this.a.sendWave(b)
+          // The guided comparison counts only an explicit Send wave.
+          if (b.id === 28 && lesson?.target !== b && !this.muted()) this.a.sendWave(b)
         },
         'Wave shape',
       )
       const send = button('Send wave', () => this.a.sendWave(b), 'echo', 'quiet')
+      send.id = 'sendWave'
       send.disabled = !!this.muted()
       inside.append(box('spread', el('small', '', 'Shape'), shape, ...(b.id === 28 ? [send] : [])))
     } else if (!source && d.variants.length)
-      inside.append(this.list(d.variants, b.mode, (i) => this.mutate(() => (b.mode = i))))
+      inside.append(this.list(d.variants, b.mode, (i) => this.mutate(() => {
+        b.mode = i
+        if (lesson?.target === b && b.id === 30 && d.variants[i] === 'Rings') lesson.progress.complete = true
+      })))
     if (isWatercolor(b))
       inside.append(
         this.palette(b),
@@ -1250,10 +1382,14 @@ export class Editor {
             : 'Grow spreads ridges through older trails. Scale controls their spacing.',
         ),
       )
-    if (b.id === 28)
-      inside.append(
-        el('small', '', 'Trigger launches a wave from Center X and Y. Raise Decay to fade it sooner.'),
-      )
+    if (b.id === 28) {
+      const status = el('small')
+      status.id = 'waveStatus'
+      status.setAttribute('role', 'status')
+      const resume = button('Resume triggers', this.a.resumeWaves, undefined, 'quiet')
+      resume.id = 'resumeWaves'
+      inside.append(box('waveState', status, resume), el('small', 'waveHint', 'Trigger launches a wave from Center X and Y. Raise Decay to fade it sooner.'))
+    }
     const count = source ? 4 : d.labels.length
     if (!source) {
       inside.append(
@@ -1265,7 +1401,7 @@ export class Editor {
       )
       if (b.mask) {
         if (b.paint) {
-          this.pad = stencil(b, this.a.checkpoint, this.a.changed)
+          this.pad = stencil(b, this.a.checkpoint, this.a.changed, this.tools)
           inside.append(this.pad.node)
         } else
           inside.append(
@@ -1274,12 +1410,16 @@ export class Editor {
               'motionHint',
               b.mask < 5
                 ? 'Follows the light going into this effect. Link the mask sliders to sound.'
-                : 'Move the circle with Mask X and Y. Try Bounce on Radius.',
+                : hasLink(b, d.labels.length, 'Bounce')
+                  ? 'Bounce moves the radius. Tap Bounce and choose Test to see it pulse.'
+                  : 'Move the circle with Mask X and Y. Try Bounce on Radius.',
             ),
           )
         for (let j = count; j < b.routes.length; j++) inside.append(this.knob(j))
         inside.append(el('div', 'areaDivider'))
       }
+      if (b.otherMasks)
+        inside.append(el('small', 'motionHint', 'Switch back to reuse a mask. Local saves keep all masks and links. Links, codes and playable pages include only the active mask.'))
     }
     for (let i = 0; i < count; i++) if (!hiddenControl(b, i)) inside.append(this.knob(i))
     if (source) {
@@ -1376,15 +1516,52 @@ export class Editor {
     card.append(inside)
     return card
   }
+  private lessonStep(lesson: Lesson) {
+    const { target: b, progress } = lesson
+    const tip = el('span')
+    tip.setAttribute('role', 'status')
+    const replay = button('Replay', () => {
+      // Keep edits to the rest of the scene. Only a real parameter
+      // change belongs in undo history, never the guidance itself.
+      this.a.resumeWaves()
+      if (b.id === 28) this.a.clearWaves(b)
+      progress.complete = progress.compared = false
+      const initial = progress.initial
+      if (b.id === 12 && b.routes[0].base !== initial.routes[0].base)
+        this.mutate(() => (b.routes[0].base = initial.routes[0].base))
+      else if (b.id !== 12 && b.mode !== initial.mode)
+        this.mutate(() => (b.mode = initial.mode))
+      else this.refreshLesson?.()
+      const control = b.id === 28 ? '#sendWave' : b.id === 12 ? '#knob-0' : '.inside > .switch [aria-pressed=true]'
+      this.mount.querySelector<HTMLElement>(control)?.focus({ preventScroll: true })
+    }, 'reset')
+    this.refreshLesson = () => {
+      const text = lessonTip(lesson)
+      if (tip.textContent !== text) tip.textContent = text
+      replay.hidden = !progress.complete
+    }
+    this.refreshLesson()
+    return box('learnStep', box('lessonBody', tip, replay), this.dismissTip(lesson))
+  }
+  private dismissTip(lesson: Lesson) {
+    return tool('close', 'Dismiss lesson', () => {
+      this.a.resumeWaves()
+      lesson.progress.dismissed = true
+      this.draw()
+    }, 'quiet')
+  }
   draw(top = false) {
     const s = this.a.scene()
     this.pad = undefined
+    this.refreshLesson = undefined
     if (this.layerIndex >= s.layers.length) this.reset()
     if (this.osc >= s.lfos.length) this.osc = -1
     if (oscIndex(this.pending) >= s.lfos.length) this.pending = 0
     const active = this.layerIndex >= 0 ? s.layers[this.layerIndex] : null
     if (this.opened > this.fx().length || (!active && this.opened === 0)) this.opened = -1
     if (this.opened < 0 || this.route >= (this.target()?.routes.length ?? 0)) this.route = -1
+    if (this.wave && (this.target() !== this.wave.target || this.route >= 0 || this.muted()))
+      this.a.resumeWaves()
     const expanded = this.mount.querySelector('.card.open details[open]')?.closest('.card')?.id
     const restore = focusAfterRender(this.mount)
     const scroll = top ? 0 : this.mount.scrollTop
@@ -1394,6 +1571,7 @@ export class Editor {
     this.brushMeters = []
     this.meters = []
     const tabs = get('#layerbar')
+    const restoreTab = focusAfterRender(tabs)
     tabs.replaceChildren()
     const tab = (i: number, text: string, hint: string) => {
       const b = button(text, () => {
@@ -1418,6 +1596,7 @@ export class Editor {
     add.disabled = s.layers.length >= MAX_LAYERS
     tabs.append(add)
     tab(-1, 'Master', 'Master effects')
+    restoreTab()
     this.mount.replaceChildren()
     tabs.hidden = !s.layers.length
     get('#modbar').hidden = !s.layers.length
@@ -1444,13 +1623,14 @@ export class Editor {
       const finish = button('Finish', () => this.finish(), 'star', 'finish')
       finish.title = 'Preview a finish on all layers'
       const add = button('Add effect', () => this.choose('effect'), 'plus', 'addFx')
-      const tip = this.a.lesson()
-      if (tip) {
+      const lesson = this.a.lesson()
+      if (lesson && lesson.target !== this.target()) {
         const tryIt = button(
           '',
           () => {
             this.reset()
-            this.opened = 1
+            this.layerIndex = s.layers.findIndex(l => l.fx.includes(lesson.target))
+            this.opened = this.fx().indexOf(lesson.target) + 1
             this.draw(true)
             this.reveal()
             this.mount
@@ -1460,9 +1640,9 @@ export class Editor {
           'star',
           'tryIt',
         )
-        tryIt.append(el('span', '', tip))
+        tryIt.append(el('span', '', lessonTip(lesson)))
         tryIt.title = 'Show the effect'
-        this.mount.append(tryIt)
+        this.mount.append(box('learnJump', tryIt, this.dismissTip(lesson)))
       }
       this.mount.append(box('spread stacktitle', palette, finish, add))
       if (active) this.mount.append(this.card(active.source, 0))
@@ -1470,6 +1650,7 @@ export class Editor {
       this.fx().forEach((b, i) => this.mount.append(this.card(b, i + 1)))
       if (!this.brushMeters.length) this.mount.append(this.palette())
     }
+    this.refreshWave()
     this.modBar()
     if (expanded && !top) {
       const section = this.mount.querySelector<HTMLDetailsElement>('#' + expanded + ' details')
@@ -1974,6 +2155,9 @@ export class Editor {
     }
     const requestRemoval = () => {
       if (scene.lfos.length <= 1) return
+      const inactive = blocks(scene).flatMap(b => Object.entries(b.otherMasks ?? {})
+        .filter(([, mask]) => mask.routes.some(r => r.band === id || r.secondary.band === id))
+        .map(([mode]) => name(b) + ' · ' + maskNames[+mode]))
       const erase = () => {
         dialog.close()
         this.mutate(() => {
@@ -1981,13 +2165,14 @@ export class Editor {
           this.osc = -1
         })
       }
-      if (!list.childElementCount) {
+      if (!list.childElementCount && !inactive.length) {
         erase()
         return
       }
       panel('Remove LFO ' + (i + 1) + '?', [
-        el('p', '', 'Remove its links from the controls listed here. Other sources stay connected.'),
+        el('p', '', 'Remove these links? Other sources stay connected.'),
         list,
+        ...(inactive.length ? [el('p', '', 'Links in inactive masks will be removed too. ' + inactive.join(', '))] : []),
         box(
           'spread',
           button('Keep', () => (deleting ? dialog.close() : this.destinations(id))),

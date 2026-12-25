@@ -510,17 +510,40 @@ export function controls(b: Pick<Block, 'id' | 'mode' | 'mask'> & { feed?: numbe
     defaults: [...spec.defaults, b.mask === 4 ? 15 : move ? 50 : 38, 28, ...(move ? [50, 50] : [])],
   }
 }
+// Opposite polarities use the same drawing/shape. Unrelated controls must
+// never inherit a link just because they occupy the same shader slot.
+export function maskFamily(mode: number) {
+  return mode === 2 || mode === 6 || mode === 8 ? mode - 1 : mode
+}
 export function setMask(b: Block, mode: number) {
   const start = catalog[b.id].labels.length
-  const before = controls(b).defaults
+  const old = maskFamily(b.mask ?? 0)
+  const next = maskFamily(mode)
+  if (old && old !== next) {
+    const defaults = controls(b).defaults
+    const routes = b.routes.splice(start)
+    // Visiting an untouched mask should not detach a scene from Favorites.
+    if (b.paint?.some(Boolean) || routes.some((r, i) =>
+      r.base !== defaults[start + i] || r.band || r.secondary.band)) {
+      const saved = (b.otherMasks ??= {})
+      saved[old] = { routes, paint: b.paint }
+    }
+    delete b.paint
+  }
   if (mode) b.mask = mode
   else delete b.mask
+  if (!mode || old === next) return b
+  const bank = b.otherMasks
+  if (bank?.[next]) {
+    const saved = bank[next]
+    b.routes.push(...saved.routes)
+    if (saved.paint) b.paint = saved.paint
+    delete bank[next]
+    if (!Object.keys(bank).length) delete b.otherMasks
+    return b
+  }
   if (mode >= 7) b.paint ??= Array(paintBytes).fill(0)
-  else delete b.paint
   const ds = controls(b).defaults
-  b.routes.length = Math.min(b.routes.length, ds.length)
-  for (let j = start; j < b.routes.length; j++)
-    if (b.routes[j].base === before[j]) b.routes[j].base = ds[j]
   for (let j = b.routes.length; j < ds.length; j++)
     b.routes.push({ base: ds[j], ...link(), secondary: link() })
   return b
@@ -528,6 +551,8 @@ export function setMask(b: Block, mode: number) {
 export type Block = {
   mask?: number
   paint?: number[]
+  // Local projects and undo only. Never render or share an inactive mask.
+  otherMasks?: Record<number, { routes: Route[]; paint?: number[] }>
   trigger: number
   motion: number
   id: number
@@ -805,8 +830,25 @@ export function decode(code: string): Scene | null {
     return null
   }
 }
-export function invitation(text: string, now = Date.now()) {
-  let str = text.trim().split('#').at(-1)!
+// The title is optional display text, never part of the scene identity.
+// A 48 UTF-16 unit name fits in at most 144 UTF-8 bytes.
+export function shareTitle(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 48) return ''
+  return value.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}]/gu, '').trim()
+}
+export function titledCode(code: string, name?: string) {
+  const title = shareTitle(name)
+  if (!title) return code
+  const data = btoa(String.fromCharCode(...new TextEncoder().encode(title)))
+    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+  // Existing players read everything after the final #. Keep the title
+  // inside the fragment so it never goes into requests to the web host.
+  return 't1~' + data + '#' + code
+}
+export function invitation(text: string, now = Date.now()): { scene: Scene; start: number; title?: string } | null {
+  // Some link handlers escape the second # but leave the first one intact.
+  const parts = text.trim().replace(/%23(?=m6~)/i, '#').split('#')
+  let str = parts.pop()!
   try {
     str = decodeURIComponent(str)
   } catch {
@@ -820,19 +862,31 @@ export function invitation(text: string, now = Date.now()) {
   const scene = decode(code)
   if (!scene) return null
   const start = Number(stamp) || 0
-  return { scene, start: start > now - 600000 && start <= now + 600000 ? start : 0 }
+  const result = { scene, start: start > now - 600000 && start <= now + 600000 ? start : 0 }
+  const tag = parts.pop()
+  if (tag && /^t1~[a-zA-Z0-9_-]{1,192}$/.test(tag)) {
+    try {
+      const bytes = atob(tag.slice(3).replaceAll('-', '+').replaceAll('_', '/'))
+      const title = shareTitle(new TextDecoder('utf-8', { fatal: true })
+        .decode(Uint8Array.from(bytes, c => c.charCodeAt(0))))
+      if (title) return { ...result, title }
+    } catch { /* A damaged title can still have a perfectly good scene. */ }
+  }
+  return result
 }
 
 export function removeLFO(s: Scene, i: number) {
   if (!s.lfos[i] || s.lfos.length === 1) return false
-  for (const b of blocks(s))
-    for (const r of b.routes) {
+  for (const b of blocks(s)) {
+    const inactive = Object.values(b.otherMasks ?? {}).flatMap(m => m.routes)
+    for (const r of [...b.routes, ...inactive]) {
       for (const slot of [r, r.secondary]) {
         const n = oscIndex(slot.band)
         if (n === i) Object.assign(slot, link())
         else if (n > i) slot.band = lfoID(n - 1)
       }
     }
+  }
   s.lfos.splice(i, 1)
   return true
 }

@@ -18,8 +18,11 @@ import {
   controls,
   decode,
   encode,
+  fixedCubeControl,
   fresh,
+  hiddenControl,
   invitation,
+  titledCode,
   layer,
   link,
   lfoID,
@@ -58,6 +61,34 @@ test('every preset has a unique, editable and shareable rack', () => {
     }
   }
   assert.equal(Object.keys(previews).length, seen.size)
+})
+
+test('factory gestures move visible controls on both axes and leave hands-off modulation alone', () => {
+  const signals = new Float32Array(23).fill(0.2)
+  const read = (scene, point) => {
+    const knobs = new Modulator().update(scene, signals, 0.2, 1, point, false)
+    return blocks(scene).flatMap(b => b.routes.map(r => knobs.get(r)))
+  }
+  for (const { name, scene } of studies) {
+    assert.equal(scene.loop, '', name)
+    const without = structuredClone(scene)
+    for (const b of blocks(without))
+      b.routes.forEach((r, i) => {
+        for (const input of [r, r.secondary]) {
+          if (input.band < 28 || input.band > 30) continue
+          assert(b.on && !fixedCubeControl(b, i) && !hiddenControl(b, i), name)
+          Object.assign(input, link())
+        }
+      })
+    const rest = read(scene, [1, -1, 0])
+    assert.deepEqual(rest, read(without, [0, 0, 0]), name)
+    // At bottom left both axes are zero, isolating the contact link.
+    const down = read(scene, [-1.6, 1, 1])
+    const moves = values => values.some((v, i) => Math.abs(v - down[i]) > 0.05)
+    assert(moves(rest), name + ' · Touch')
+    assert(moves(read(scene, [1.6, 1, 1])), name + ' · Touch X')
+    assert(moves(read(scene, [-1.6, -1, 1])), name + ' · Touch Y')
+  }
 })
 
 test('frame budget respects display caps, sheds GPU load and recovers when capped', () => {
@@ -143,6 +174,60 @@ test('effect previews preserve masks, routes and centers without mutating the so
   assert.deepEqual(starterEffect(26, starterEffect(9)).routes[0], starterEffect(9).routes[0])
 })
 
+test('switching masks keeps drawings and links with their own controls, sharing only the active mask', () => {
+  const fx = block(5)
+  const s = fresh([layer(block(0), [fx])])
+  const plain = encode(s)
+  setMask(fx, 5)
+  const radius = fx.routes.at(-4)
+  radius.base = 64
+  Object.assign(radius, link(BOUNCE, 35))
+  radius.secondary = link(lfoID(1), 24)
+  setMask(fx, 7)
+  assert.equal(fx.routes.at(-4).band, 0)
+  Object.assign(fx.routes.at(-4), link(lfoID(0)))
+  fx.paint[3] = 215
+  setMask(fx, 0)
+  assert.equal(encode(s), plain)
+  removeLFO(s, 0)
+  setMask(fx, 6)
+  assert.equal(fx.routes.at(-4).base, 64)
+  assert.equal(fx.routes.at(-4).band, BOUNCE)
+  assert.equal(fx.routes.at(-4).secondary.band, lfoID(0))
+  assert.equal(fx.paint, undefined)
+  const shared = decode(encode(s)).layers[0].fx[0]
+  setMask(shared, 7)
+  assert.equal(shared.paint[3], 0)
+  setMask(fx, 8)
+  assert.equal(fx.routes.at(-4).band, 0)
+  assert.equal(fx.paint[3], 215)
+  setMask(fx, 7)
+  assert.equal(decode(encode(s)).layers[0].fx[0].paint[3], 215)
+})
+
+test('opt-in titles travel as plain text and leave the old scene and timer readable', () => {
+  const scene = fresh()
+  const code = encode(scene)
+  const title = 'Prism 🌈 · #5 <b>"火"</b>'
+  const now = 1800000000000
+  const start = now + 120000
+  const named = titledCode(code, title) + '!' + start
+  assert.equal(titledCode(code), code)
+  assert.equal(titledCode(code, '\u202e\n'), code)
+  assert.equal(titledCode(code, 'A'.repeat(49)), code)
+  assert.match(named, /^t1~[A-Za-z0-9_-]+#m6~/)
+  assert.equal(named.split('#').at(-1), code + '!' + start)
+  for (const text of [named, 'https://example.org/#' + named, named.replace('#', '%23')]) {
+    assert.deepEqual(invitation(text, now), { scene, title, start })
+  }
+  assert.equal(invitation(named, start + 12000).start, start)
+  assert.equal(invitation(named, start + 601000).start, 0)
+  assert.equal(invitation(named, start - 601000).start, 0)
+  for (const bad of ['_', '__', 'YWJj'.repeat(60)]) {
+    assert.deepEqual(invitation('t1~' + bad + '#' + code), { scene, start: 0 })
+  }
+})
+
 test('maximum stack fits an invite and rejects malformed or over-budget edits', () => {
   const scene = fresh(
     Array.from({ length: 4 }, (_, i) =>
@@ -166,6 +251,10 @@ test('maximum stack fits an invite and rejects malformed or over-budget edits', 
   }
   const code = encode(scene)
   const when = Date.now() + 5000
+  const maxTitle = '音'.repeat(48)
+  const titled = titledCode(code, maxTitle)
+  assert(titled.length <= 10460)
+  assert.deepEqual(invitation(titled), { scene, title: maxTitle, start: 0 })
   assert.deepEqual(invitation('#' + code + '!' + when), { scene, start: when })
   assert.deepEqual(invitation('#' + code + '!f!' + when), { scene, start: when })
   assert.equal(invitation(code + '!f!f'), null)
@@ -335,6 +424,12 @@ test('each shockwave keeps its own launch position and radius', () => {
   assert.equal(waves.count, 2)
   assert.equal(waves.fronts[5], 1)
   assert.equal(waves.start[1], Math.fround(0.4))
+  // Ignore a new hit during manual preview, then wait for a fresh attack.
+  for (const level of [0, 1]) waves.step(0.2, level, 0.5, 0, 0, 5, 0, false, true)
+  waves.step(0.2, 1, 0.5, 0, 0, 5)
+  assert.equal(waves.count, 2)
+  for (const level of [0, 1]) waves.step(0.2, level, 0.5, 0, 0, 5)
+  assert.equal(waves.count, 3)
 })
 
 test('instrument activity survives worklet snapshots, links and shares and clears on silence', () => {
@@ -585,6 +680,15 @@ test('flight keeps the path and its sound continuous as the station buffer wraps
     assert(Math.abs(f[i] - before[i]) < 0.001)
   for (const i of [64, 68, 72]) assert(Math.abs(Math.hypot(...f.slice(i, i + 3)) - 1) < 0.00001)
   assert(f[74] > 0)
+
+  // Even a corner drag can only move the eye, never the path or its audio.
+  const home = f.slice()
+  path.advance(f, 4096, 1.6, -1)
+  const offset = Math.hypot(f[60] - home[60], f[61] - home[61])
+  assert(offset > 0.5 && offset < 0.73)
+  assert.deepEqual(f.slice(62), home.slice(62))
+  path.advance(f, 4096)
+  assert.deepEqual(f, home)
 })
 
 test('the rack maps opposing links in slot order, regardless of visual order', () => {

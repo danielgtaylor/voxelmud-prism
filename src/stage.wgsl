@@ -1214,9 +1214,12 @@ fn across(axis:vec3f)->vec3f{return normalize(vec3f(axis.z,0.,-axis.x));}
  let bank=dot(x,mix(heading(13u)-heading(8u),heading(14u)-heading(9u),t));
  let relative=world-eye;
  let depth=dot(relative,look);
- let view=rot(f.shape.x-.49*bank)*vec2f(dot(relative,x),dot(relative,y));
+ // Slide the eye inside the bore. Near walls move faster than distant
+ // rings, while the vanishing point leads into the turn.
+ let steer=f.touch.xy*vec2f(1.,-1.);
+ let view=rot(f.shape.x-.49*bank)*vec2f(dot(relative,x),dot(relative,y))-.34*steer;
  let lens=1.02+.62*f.a.x;
- let offset=vec2f(f.a.w-.5,.5-f.b.x)*1.55;
+ let offset=vec2f(f.a.w-.5,.5-f.b.x)*1.55+.24*steer;
  var v:Flight;
  v.clip=vec4f(view*lens/f.bounds.zw+depth*offset,depth-.025,depth);
  v.wall=vec2f(u,z);
@@ -1593,8 +1596,8 @@ struct Bead {
    xyz=vec3f(r*cos(spin),r*sin(spin),lift+.18*(hash(vec2f(7.,f32(id)))-.5)) * 1.36;
    hue=r;
  }
- let angle=(f.a.w-.5)*TAU;
- let xz=rot(select(t*.69,.45*sin(.67*t),mode==7))*xyz.xz;
+ let angle=(f.a.w-.5)*TAU+f.touch.y*1.55;
+ let xz=rot(select(t*.69,.45*sin(.67*t),mode==7)+f.touch.x*1.38)*xyz.xz;
  let yz=rot(angle)*vec2f(xyz.y,xz.y);
  let depth=clamp(.49+.32*yz.y,.08,1.);
  let projection=3.2/max(1.4,3.2-yz.y);

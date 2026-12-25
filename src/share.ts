@@ -1,11 +1,40 @@
 import { saveFile } from '../vmkit/web/files.ts'
 import { box, el, button, choice, panel, dialog, icon, pressed } from './ui.ts'
-import { encode, invitation, type Scene } from './rack.ts'
+import { blocks, encode, invitation, shareTitle, titledCode, type Scene } from './rack.ts'
 import { sceneTitle } from './library.ts'
 import { shareFile } from './audio.ts'
 
-type Accept = (s: Scene, start: number) => void
+type Accept = (s: Scene, start: number, title?: string) => void
 type Thumb = (s: Scene) => HTMLCanvasElement
+
+function recipientName(s: Scene) {
+  const name = sceneTitle(s)
+  return name === 'My remix' ? 'Shared remix' : name
+}
+// Also works when no GPU adapter or clipboard permission is available.
+export function showRecoveryCode(s: Scene, title?: string) {
+  const field = el('textarea')
+  field.readOnly = true
+  field.value = titledCode(encode(s), title)
+  field.setAttribute('aria-label', 'Scene code')
+  field.onclick = () => field.select()
+  const status = el('small', '', 'On a device with WebGPU, open Prism → Share → Open code or link and paste this code. It keeps active masks only.')
+  status.setAttribute('role', 'status')
+  panel('Keep this scene', [
+    el('strong', '', title || recipientName(s)), field, status,
+    button('Copy code', async () => {
+      try {
+        await navigator.clipboard.writeText(field.value)
+        status.textContent = 'Copied. Paste it in Prism → Share → Open code or link.'
+      } catch {
+        field.focus()
+        field.select()
+        status.textContent = 'Use Copy on the selected code.'
+      }
+    }, 'copy', 'primary'),
+  ])
+  field.select()
+}
 
 function summary(s: Scene, thumbnail: Thumb, name = sceneTitle(s)) {
   const n = s.layers.length
@@ -32,13 +61,9 @@ export function openCode(accept: Accept, thumbnail: Thumb) {
     const data = invitation(field.value)
     message.replaceChildren(
       data
-        ? summary(
-            data.scene,
-            thumbnail,
-            sceneTitle(data.scene) === 'My remix' ? 'Shared remix' : sceneTitle(data.scene),
-          )
+        ? summary(data.scene, thumbnail, data.title || recipientName(data.scene))
         : field.value.trim()
-          ? 'Check the full code or link. Codes start with m6~.'
+          ? 'Check the full code or link. Codes start with m6~ or t1~.'
           : 'Your current scene stays available in Undo.',
     )
     open.disabled = !data
@@ -49,7 +74,7 @@ export function openCode(accept: Accept, thumbnail: Thumb) {
       const result = invitation(field.value)
       if (result) {
         dialog.close()
-        accept(result.scene, result.start)
+        accept(result.scene, result.start, result.title)
       } else check()
     },
     'play',
@@ -95,8 +120,26 @@ export function share(
   accept: Accept,
   thumbnail: Thumb,
   title: string,
+  capture?: () => void,
 ) {
   const code = encode(s)
+  const fallback = recipientName(s)
+  const include = el('input')
+  include.type = 'checkbox'
+  include.id = 'includeTitle'
+  const titleLabel = el('label', 'shareTitle')
+  titleLabel.append(include, 'Include title')
+  const name = el('input', 'name')
+  name.maxLength = 48
+  name.setAttribute('aria-label', 'Title to share')
+  name.value = ['My remix', 'Shared remix', 'Blank preset'].includes(title) ? '' : shareTitle(title)
+  name.placeholder = 'Name this scene'
+  const recipient = el('small', 'recipientName')
+  const publicName = () => include.checked ? shareTitle(name.value) : ''
+  const recipe = () => titledCode(code, publicName())
+  const captureButton = button('Capture image or clip', capture ?? (() => {}), 'download', 'captureEntry')
+  captureButton.id = 'captureScene'
+  captureButton.hidden = !capture
   let stamp = existing > Date.now() ? existing : 0
   let asLink = !!player
   const entry = el('textarea')
@@ -106,16 +149,17 @@ export function share(
   entry.onclick = () => entry.select()
   const note = el('small', 'fine')
   note.setAttribute('role', 'status')
-  const payload = () => code + (stamp ? '!' + stamp : '')
+  const payload = () => recipe() + (stamp ? '!' + stamp : '')
 
   const save = choice(
     'Save playable page',
-    'Open on a Mac or PC with WebGPU. Includes the player and Sunroof.',
+    'For a desktop browser with WebGPU. Includes the player and Sunroof demo. Your music and countdown stay out of the page.',
     'download',
     async () => {
       try {
+        const invite = recipe()
         if (shareFile) {
-          const done = await shareFile.postMessage(code)
+          const done = await shareFile.postMessage(invite)
           if (!done) return
         } else {
           if (!pageTemplate) throw Error()
@@ -130,7 +174,7 @@ export function share(
               document.getElementById('entry')!.textContent +
               '</script>',
           )
-          const html = source.replace('<html lang="en">', '<html lang="en" data-invite="' + code + '">')
+          const html = source.replace('<html lang="en">', '<html lang="en" data-invite="' + invite + '">')
           if (source === html) throw Error()
           await saveFile(new Blob([html], { type: 'text/html' }), 'Prism scene.html')
         }
@@ -169,7 +213,7 @@ export function share(
     'Send…',
     async () => {
       try {
-        await navigator.share(asLink ? { title: 'Prism', url: entry.value } : { text: entry.value })
+        await navigator.share(asLink ? { title: publicName() || 'Prism', url: entry.value } : { text: entry.value })
       } catch (e) {
         if ((e as DOMException).name !== 'AbortError') note.textContent = 'Try copying it instead.'
       }
@@ -206,13 +250,8 @@ export function share(
     'quiet countdown',
   )
   const extras = el('details', 'shareOptions')
-  extras.open = !!stamp
-  extras.append(
-    el('summary', '', 'Start together' + (shareFile || pageTemplate ? ' or save a playable page' : '')),
-    together,
-    when,
-  )
-  if (shareFile || pageTemplate) extras.append(save)
+  if (shareFile || pageTemplate) extras.append(el('summary', '', 'Save a playable page'), save)
+  else extras.hidden = true
   const setup = box('hostSetup')
   const actions = box('shareButtons', copy, ...(typeof navigator.share === 'function' ? [send] : []))
   const change = button(
@@ -255,6 +294,8 @@ export function share(
     )
   }
   const refresh = () => {
+    name.hidden = !include.checked
+    recipient.textContent = 'Opens as ' + (publicName() || fallback)
     const needsAddress = asLink && !player
     setup.hidden = !needsAddress
     change.hidden = !asLink || !player || !setup.childElementCount
@@ -268,31 +309,48 @@ export function share(
     note.textContent = asLink
       ? entry.value.length > 2000
         ? 'Long link. If a message cuts it short, send the code.'
-        : 'Open this link in a browser to play or remix the scene.'
+        : publicName()
+          ? 'Older players can open the scene but may skip the title.'
+          : 'Open this link in a browser to play or remix the scene.'
       : 'In Prism, your friend can choose Share → Open code or link.'
     when.textContent = stamp
       ? 'Send a fresh copy. Start your music at ' +
         new Date(stamp).toLocaleTimeString() +
         '. Sent invites keep their time.'
-      : 'Get the same song ready, then press play at zero.'
+      : 'Each person starts their own song at zero. Timing depends on both device clocks.'
   }
+  include.onchange = () => {
+    refresh()
+    if (include.checked) {
+      name.focus()
+      name.select()
+    }
+  }
+  name.oninput = refresh
   refresh()
   panel(
     'Share scene',
     [
       summary(s, thumbnail, title),
+      captureButton,
       el(
         'small',
         '',
-        (s.loop ? 'The gesture plays in Make. ' : '') +
-          'Includes settings and tempo. Music and mic audio stay here.',
+        (s.loop ? 'Your gesture loop is included and plays in both modes. ' : '') +
+          'Links, codes and pages share settings and tempo. Music and mic audio stay here.',
       ),
+      ...(blocks(s).some(b => b.otherMasks)
+        ? [el('small', 'shareWarning', 'Only active masks are shared. Save a copy in Make to keep all masks and links on this device.')]
+        : []),
+      box('titleChoice', titleLabel, recipient),
+      name,
       tabs,
       setup,
       entry,
       change,
       actions,
       note,
+      box('syncStart', together, when),
       button('Open code or link', () => openCode(accept, thumbnail), 'link', 'quiet'),
       extras,
     ],

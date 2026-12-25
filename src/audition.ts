@@ -7,6 +7,7 @@ type Pick = {
   family?: string
   note?: string
   swatch?: HTMLElement
+  thumbnail?: Scene
   disabled?: boolean
 }
 
@@ -93,7 +94,7 @@ export class Audition {
           pick.swatch ? 'choice' : 'tile',
         )
         tile.disabled = !!pick.disabled
-        if (!tile.disabled) tile.append(pick.swatch ?? this.a.thumb(pick.scene))
+        if (!tile.disabled) tile.append(pick.swatch ?? this.a.thumb(pick.thumbnail ?? pick.scene))
         tile.append(el('span', '', pick.title + (tile.disabled ? ' · full' : '')))
         grid.append(tile)
       }

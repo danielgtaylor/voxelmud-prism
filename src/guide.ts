@@ -30,9 +30,9 @@ const descriptions: Record<string, string> = {
   Geode: 'A repeating crystal grows facets inside facets. Bend turns the folds.',
   Globe: 'A sphere of beads follows the spectrum. Turn Tilt to see the far side.',
   Pendulum: 'Swing the beads into sweeping arcs. Try a long trail with Feedback.',
-  Torus: 'A ring of beads twists around its own axis. Link Twist to the bass.',
+  Torus: 'Drag to tilt a ring of beads. Link Twist to the bass.',
   Galaxy: 'Spiral arms of stars react to different frequencies. Try a slow change in Density.',
-  Skyline: 'One frequency lifts each tower. Let a drum hit light the Windows.',
+  Skyline: 'One frequency lifts each tower. Drag to raise a wave of buildings.',
   Ridgelines: 'Layers of mountains follow the waveform. Try a voice on the Sun.',
   Tracks: 'Beads slide along rails. Use a Stepper on Switch to change their path.',
   Mosaic: 'A wall of colored glass catches the beat. Raise Bevel to lift the edges.',
@@ -41,7 +41,7 @@ const descriptions: Record<string, string> = {
   Grid: 'Follow lit lanes into a tunnel. Bend twists the lanes and Drift moves the vanishing point.',
   Stars: 'Layers of tiny lights fly past. Raise Detail for a denser sky.',
   Prism: 'A spinning crystal folds light around its center. Try sharp hits on Detail.',
-  Jelly: 'Soft reflective blobs stretch and merge. Try pulling one in Make.',
+  Jelly: 'Soft reflective blobs stretch and merge. Try pulling one across the picture.',
   Orbits: 'Rippling rings travel outward. Use Drift to move the center.',
   Shards: 'Faceted sparks turn as they fly past. Try a little angular Smear.',
   Lanterns: 'Floating lights each follow a band of sound. Try linking Count to Swell.',
@@ -70,16 +70,16 @@ const descriptions: Record<string, string> = {
   Terrain: 'Each new trace becomes a mountain ridge. Raise Crossbars to connect the ridges.',
   'Glyph rain': 'Recent sound becomes falling letters or digits. Try drum hits on Value.',
   'Type wave': 'Write the sound in letters or digits. Try “Make a big meter” for one large number.',
-  Cubes: 'Fly between perforated blocks. Fixed holds them still while the music drives the lights.',
-  Clouds: 'Fly through glowing banks of vapor. A voice on Clearing opens a path.',
-  Basalt: 'A canyon of rock columns grows with the spectrum. Try bass on Height.',
+  Cubes: 'Drag to steer between blocks. Fixed holds them still while the music drives the lights.',
+  Clouds: 'Drag to part the mist or link Clearing to a voice to open a path.',
+  Basalt: 'A canyon of rock columns grows with the spectrum. Raise Height for taller peaks.',
   Veils: 'The waveform wrinkles sheets of light. Try a slow LFO on Clearing.',
 
   Transform: 'Move, turn or zoom the picture. Try a slow LFO on X.',
   Swirl: 'Twist around a point. Link Center X to a slow LFO to move the swirl.',
-  Kaleidoscope: 'Fold the picture into a rosette. Move Center Y to shift the folds.',
+  Kaleidoscope: 'Fold the picture into a rosette. Drag sideways to turn the slice or up to move its center.',
   Tile: 'Repeat a grid of copies. Reflect makes neighboring edges meet.',
-  Tunnel: 'Wrap the picture around a passage. Try Bends to turn corners or Vault for ribs.',
+  Tunnel: 'Drag to steer through the passage. Try Bends to turn corners or Vault for ribs.',
   Ripple: 'Send a continuous train of waves from a point. Use Shockwave for separate hits.',
   Liquid: 'Bend the picture in smooth waves. Try a low Speed for a slow underwater sway.',
   Lens: 'Magnify or pinch around a point. Bulge at 50% is neutral.',
@@ -220,6 +220,7 @@ export function starterEffect(id: number, from?: Block) {
     b.routes.push(...structuredClone(from.routes.slice(labels.length)))
     if (from.paint) b.paint = from.paint.slice()
   }
+  if (from.otherMasks) b.otherMasks = structuredClone(from.otherMasks)
   b.on = from.on
   b.lock = from.lock
   if ((id === 8 && from.id === 28) || (id === 28 && from.id === 8)) b.mode = from.mode

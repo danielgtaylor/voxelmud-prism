@@ -27,6 +27,7 @@ export class Sound {
   private media?: HTMLAudioElement
   private buffer?: AudioBuffer
   private serial = 0
+  private sourceLife = new AbortController()
   private start = 0
   private last = 0
   private origin = 0
@@ -150,6 +151,34 @@ export class Sound {
   get title() {
     return this.kind === 'file' && this.file ? this.file.name : labels[this.kind]
   }
+  get sourceSignal() {
+    return this.sourceLife.signal
+  }
+  get canRecordSong() {
+    return this.kind === 'file' && this.active && !!this.file && !!this.ctx?.createMediaStreamDestination
+  }
+  // Listen to a recorded take without hearing the live song a second time.
+  // Leave the analysis running and the user's volume setting intact.
+  previewSong(playing: boolean) {
+    const gain = this.gain
+    if (this.kind === 'file' && gain)
+      gain.gain.setTargetAtTime(playing ? 0 : this.volume, gain.context.currentTime, 0.02)
+  }
+  // A separate branch before speaker volume. Never request a new input or
+  // allow a later source to reach an earlier recording.
+  recordSong() {
+    const input = this.input
+    if (!this.canRecordSong || !this.ctx || !input) return
+    const output = this.ctx.createMediaStreamDestination()
+    input.connect(output)
+    return {
+      track: output.stream.getAudioTracks()[0],
+      release() {
+        input.disconnect(output)
+        output.stream.getTracks().forEach((t) => t.stop())
+      },
+    }
+  }
   get time() {
     if (!this.active) return 0
     if (this.builtIn && this.ctx) return Math.max(0, this.ctx.currentTime - this.start)
@@ -160,6 +189,8 @@ export class Sound {
     if (this.gain) this.gain.gain.setTargetAtTime(v, this.gain.context.currentTime, 0.02)
   }
   stop(clear = false, suspend = true) {
+    this.sourceLife.abort()
+    this.sourceLife = new AbortController()
     this.serial++
     this.lastPacketTime = 0
     if (this.kind === 'mac' && (this.pending || this.active))

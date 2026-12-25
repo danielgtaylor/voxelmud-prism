@@ -225,6 +225,10 @@ fn veils(ray:vec3f)->vec3f{
  let drift=vec3f(.077,-.044,.0)*f.clock.x;
  let jitter=hash(floor(pos.xy))-.5;
  let scatter=.11+.44*f.a.w;
+ // Clear a soft opening through the near mist at the cursor. Distant
+ // clouds remain visible through it, even when the path bends away.
+ let deltaUV=(pos.xy/f.after.xy-.5)*2.*f.bounds.zw-f.touch.xy;
+ let opening=f.touch.z*exp(-dot(deltaUV,deltaUV)*3.6);
  var col=vec3f(0.);
  var trans=1.;
  // Short steps near the viewer keep fast wisps from skipping a frame.
@@ -245,7 +249,8 @@ fn veils(ray:vec3f)->vec3f{
    let w=vapor(q*8.+vec3f(14.,1.,27.)+v*.8);
    let fbm=base*.46+.265*b+.175*v+.10*w;
    let ripple=(.04+.15*f.a.w)*sin(offset.x*1.85+offset.y+4.*b+3.*base);
-   let channel=smoothstep(.05,.96,edge/(.48+f.b.x*4.6)+ripple);
+   let channel=smoothstep(.05,.96,edge/(.48+f.b.x*4.6)+ripple)*
+     (1.-opening*(1.-smoothstep(5.,15.,t)));
    let field=fbm+ripple*.51+note.x*.084+stripe*.061+f.a.z*.32-.751;
    let rayStep=(8.+28.*u)/44.;
    let density=channel*smoothstep(-.036,.125,field)*smoothstep(.4,1.8,t);

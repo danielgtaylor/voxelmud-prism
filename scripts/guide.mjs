@@ -171,7 +171,7 @@ add(
   '- **Audio and instrument signals** include ' + csv(sources.filter((_, i) => isAudio(i))) + '.',
   '- **Other inputs** include ' +
     csv(sources.slice(28, 32)) +
-    '. Touch and recorded gestures act in Make only. Tempo reflects the scene clock.',
+    '. Drag in either mode or use a recorded gesture. Touch X increases to the right, Touch Y increases upward and Touch follows contact. Tempo reflects the scene clock.',
   '- **LFOs** start with two slots and allow up to ' +
     MAX_LFO +
     '. Choose ' +
@@ -187,6 +187,31 @@ add(
     csv(hitCounts) +
     ' hits) and glide. Pens and particles can also use those triggers.',
   '- **Sound settings** separate song volume from music response. Preset links carry the picture and control settings. They do not contain recordings or start microphone capture.',
+)
+add(
+  '## Preset gestures',
+  '',
+  'Drag right for more Touch X or up for more Touch Y. Touch follows contact anywhere. Each cell lists the layer or Master, tool, slider and signed link amount in Make. A loop plays the same links.',
+  '',
+  'Some sliders use two links to move both ways. In **Party cannon**, Touch X adds up to 44 points of Angle and Touch subtracts 22. Start in the middle to keep the original angle, then slide left or right to aim.',
+  '',
+  '| Preset | Touch X | Touch Y | Touch |',
+  '|---|---|---|---|',
+  ...set.toSorted((a, b) => a.name.localeCompare(b.name, 'en')).map(({ name: title, rack, scene }) => {
+    const columns = [[], [], []]
+    for (const b of rack) {
+      const layer = scene.layers.findIndex(l => l.source === b || l.fx.includes(b))
+      const tool = (layer < 0 ? 'Master' : layer + 1) + ' · ' + name(b)
+      const { labels } = controls(b)
+      b.routes.forEach((r, i) => {
+        for (const { band, depth } of [r, r.secondary]) {
+          if (band < 28 || band > 30) continue
+          columns[band - 28].push(tool + ' → ' + labels[i] + ' ' + (depth > 0 ? '+' : '') + depth)
+        }
+      })
+    }
+    return '| **' + title + '** | ' + columns.map(csv).join(' | ') + ' |'
+  }),
 )
 writeFileSync('docs/tools.md', lines.join('\n'))
 console.log(drawings.length, 'sources and', effects.length, 'effects documented.')

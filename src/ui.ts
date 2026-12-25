@@ -14,6 +14,7 @@ import {
   X,
   Dices,
   Circle,
+  CircleHelp,
   Hand,
   AudioLines,
   Music2,
@@ -73,6 +74,7 @@ export const icons = {
   close: X,
   dice: Dices,
   rec: Circle,
+  help: CircleHelp,
   hand: Hand,
   wave: AudioLines,
   music: Music2,
@@ -212,12 +214,20 @@ export function notify(message: string, ms = 2700) {
   timer = window.setTimeout(() => (get('#notice').hidden = true), ms)
 }
 export const dialog = get<HTMLDialogElement>('dialog')
+export function focusKnob(index: number, block: ScrollLogicalPosition = 'nearest') {
+  const knob = get<HTMLInputElement>('#knob-' + index)
+  if (!knob) return
+  const section = knob.closest('details')
+  if (section) section.open = true
+  knob.focus({ preventScroll: true })
+  knob.scrollIntoView({ block })
+}
 // Preserve the active control across the small inspector rebuilds. A move
 // can change a card's index, and a bypass changes the accessible label.
 export function focusAfterRender(root: HTMLElement) {
   const old = document.activeElement
   if (!(old instanceof HTMLElement) || !root.contains(old)) return () => {}
-  const selector = 'button,input,summary,textarea'
+  const selector = 'button,input,summary,textarea,select,canvas[tabindex]'
   const card = old.closest('.card')?.id
   const label = (e: HTMLElement) => e.getAttribute('aria-label') ?? e.textContent
   const index = [...(old.closest('.card') ?? root).querySelectorAll(selector)].indexOf(old)

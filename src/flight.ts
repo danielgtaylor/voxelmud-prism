@@ -5,7 +5,7 @@ const { sin, cos, hypot, floor } = Math
 export class FlightPath {
   private energy = new Float32Array(64)
   private last = -Infinity
-  advance(f: Float32Array, z: number) {
+  advance(f: Float32Array, z: number, steerX = 0, steerY = 0) {
     const seed = f[7],
       turn = f[446],
       climb = f[24]
@@ -64,6 +64,11 @@ export class FlightPath {
     f[69] = flat / len
     f[70] = -fy * rx
     f[71] = sin(roll)
+    // Strafe across the lane in screen coordinates even while banking.
+    // Stay clear of the first row of cubes, including at the corners.
+    const travel = Math.min(0.47, 0.72 / (hypot(steerX, steerY) || 1))
+    f[60] += travel * (steerX * f[67] - steerY * f[71])
+    f[61] += travel * (steerY * f[67] + steerX * f[71])
     f[72] = fx
     f[73] = fy
     f[74] = fz

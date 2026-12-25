@@ -490,6 +490,18 @@ header > * {
   color: var(--lime);
   min-height: 44px;
 }
+#error small {display: block; margin: 8px 0 4px}
+.titleChoice, .shareTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.titleChoice {justify-content: space-between}
+.titleChoice small {overflow-wrap: anywhere; text-align: right}
+.shareTitle {cursor: pointer; min-height: 44px; flex: none; font-size: 14px}
+.shareTitle input {width: 19px; height: 19px; accent-color: var(--lime)}
+#sheet .shareWarning {color: #ffce97}
+#sheet .captureEntry {min-height: 44px; background: #b4cdff16; color: #bce8ff}
 dialog {
   width: min(434px, 94vw);
   margin: auto;
@@ -745,26 +757,33 @@ button[title^='Unlock'] {
 }
 .inside p,
 .inside small {
-  font-size: 13px;
+  font-size: 14px;
+  color: #cccdda;
   display: block;
   margin-bottom: 5px;
 }
 .inside > .switch {
   margin: 5px 0;
+  flex-wrap: wrap;
 }
 .inside .switch button {
   min-width: 0;
-  font-size: 13px;
+  font-size: 14px;
   padding: 0 4px;
 }
+.inside > .switch button { flex: 1 0 auto; }
 .inside > .spread button {
-  font-size: 13px;
+  font-size: 14px;
   padding: 0 5px;
-  color: var(--dim);
+  gap: 5px;
+  color: #dedee9;
 }
 .inside > .spread svg {
   width: 15px;
 }
+.sourceCaption { text-align: left; }
+.inside .sourceCaption small { font-size: 13px; margin: 0; }
+.inside > .blendMode { justify-content: space-between; }
 .change,
 .add {
   font-size: 14px;
@@ -835,7 +854,7 @@ button[title^='Unlock'] {
 .control { --vm-slider-font: 14px; }
 .mapping {
   padding: 0 6px 8px;
-  gap: 10px;
+  gap: 7px;
 }
 .mapping .back {
   font-size: 18px;
@@ -878,6 +897,8 @@ h4 {
   background: color-mix(in srgb, var(--band) 9%, transparent);
   position: relative;
   overflow: hidden;
+  padding: 4px;
+  white-space: normal;
   min-height: 40px;
   font-size: 14px;
 }
@@ -1445,7 +1466,7 @@ header {
 }
 #layerbar button {
   min-width: 33px;
-  font-size: 13px;
+  font-size: 14px;
   padding: 0 7px;
   color: var(--dim);
   flex: auto;
@@ -1464,7 +1485,7 @@ header {
   gap: 4px;
 }
 .stacktitle button {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--dim);
   min-height: 36px;
 }
@@ -1745,9 +1766,6 @@ select {
   }
   .watching #screenTools button {
     min-width: 52px;
-  }
-  #layerbar button {
-    font-size: 12px;
   }
 }
 @media (max-height: 480px) {
@@ -2266,6 +2284,9 @@ dialog.audition[open] {
 #editor {
   scroll-padding-block: 6px;
 }
+#editor:has(> .mapping) {
+  scroll-padding-top: 62px;
+}
 .colorEditor {
   padding: 5px 10px;
   margin-top: 10px;
@@ -2291,8 +2312,9 @@ dialog.audition[open] {
 }
 #studio .link {
   min-height: 40px;
-  width: 87px;
-  font-size: 13px;
+  width: 100%;
+  font-size: 14px;
+  white-space: normal;
 }
 #studio .link:has([data-i='plus']) {
   color: #dedee9;
@@ -2324,8 +2346,9 @@ dialog.audition[open] {
   gap: 4px;
 }
 .linkHead strong {
-  font-size: 14px;
+  font-size: 15px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 .linkHead .testing {
   background: var(--band);
@@ -2348,10 +2371,10 @@ dialog.audition[open] {
   gap: 6px;
   color: #dbdbea;
   background: #0f0f19;
-  font-size: 13px;
+  font-size: 14px;
 }
 .signalHelp button {
-  font-size: 13px;
+  font-size: 14px;
   margin-left: auto;
 }
 #readout {
@@ -2433,20 +2456,15 @@ body:has(#readout:not([hidden])) #notice,
 @media (max-width: 380px), (min-width: 700px) and (max-width: 960px) {
   #editbar button {
     padding-inline: 5px;
-    font-size: 13px;
   }
   #editbar #newScene svg {
     display: none;
   }
   .stacktitle button {
-    font-size: 12px;
     padding: 0 4px;
   }
   .stacktitle .finish svg {
     display: none;
-  }
-  .linkHead strong {
-    font-size: 13px;
   }
 }
 @media (max-width: 350px) {
@@ -2483,7 +2501,7 @@ body:has(#readout:not([hidden])) #notice,
   #studio .cardTitle {
     padding-inline: 4px;
     gap: 4px;
-    font-size: 14px;
+    font-size: 15px;
   }
   #studio .cardTitle svg:first-child {
     display: none;
@@ -2594,8 +2612,32 @@ body:has(#readout:not([hidden])) #notice,
 
 #studio .knob {
   height: auto;
-  min-height: 48px;
-  padding-block: 2px;
+  min-height: 50px;
+  padding-block: 3px;
+}
+.knob .rail {
+  --vm-slider-font: 14px;
+  --vm-slider-pad: 8px;
+}
+.knob .vm-caption, .links .vm-source-name {
+  white-space: normal;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.links .vm-source-name { font-size: 14px; }
+.links .vm-depth { font-size: 13px; }
+/* Keep the row in place when a second source lands on the track. */
+.knob .links:has(.vm-source + .vm-source) { width: 136px; }
+.links .vm-source:not(:only-child) .vm-source-name { font-size: 13px; }
+.links .vm-source:not(:only-child) .vm-depth { font-size: 12px; }
+.mapping h4 { font-size: 14px; margin-top: 0; }
+.mapping .switch button {
+  padding: 0 3px;
+  white-space: normal;
+}
+.mapping .signalHelp {
+  padding: 7px 9px;
+  line-height: 1.35;
 }
 .links {
   width: 110px;
@@ -2612,10 +2654,17 @@ body:has(#readout:not([hidden])) #notice,
   --vm-slider-height: 40px;
   width: 100%;
 }
+@media (pointer: coarse) {
+  #studio :is(.switch button, .stacktitle button, .sources button, .link, #layerbar button, .vm-slider, summary, select) {
+    min-height: 44px;
+  }
+  #layerbar button { min-width: 44px; }
+}
 @media (max-width: 360px) {
   .knob { gap: 5px; }
   .links { width: 102px; }
-  .vm-source-name { font-size: 12px; }
+  .knob .links:has(.vm-source + .vm-source) { width: 124px; }
+  .knob .rail { --vm-slider-pad: 5px; }
 }
 
 .partsBank {
@@ -2716,7 +2765,10 @@ body:has(#readout:not([hidden])) #notice,
   cursor: crosshair;
   touch-action: none;
 }
-.inside .paintPad .switch button {padding-inline: 4px;}
+.inside .paintPad .switch button {padding-inline: 3px; min-height: 44px; font-size: 14px}
+.paintPad .switch button[aria-pressed=true] {text-decoration: underline; text-underline-offset: 4px}
+.inside .paintPad small {font-size: 14px; line-height: 1.4}
+.paintPad .paintStatus {text-align: center; font-variant-numeric: tabular-nums}
 .cardTitle.masked::after {
   content: '';
   display:inline-block;
@@ -2939,22 +2991,128 @@ dialog.wideSheet[open], .wideSheet .results {
 }
 
 
-#editor .tryIt {
-  width: 100%;
-  padding: 10px 12px;
+#editor .learnJump, .learnStep {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   background: #cefb7411;
+  border-radius: 14px;
+  margin-bottom: 8px;
+  color: #d6f8a1;
+}
+.learnStep {
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 7px 0 7px 10px;
+}
+.lessonBody {flex: 1}
+.lessonBody button {
+  display: flex;
+  color: inherit;
+  font-size: 14px;
+  margin-top: 4px;
+  background: #cefb7415;
+}
+:is(.learnJump,.learnStep) .quiet {
+  color: inherit;
+  flex: none;
+  padding: 0;
+  width: 44px;
+}
+#editor .tryIt {
+  flex: 1;
+  padding: 10px 12px;
+  background: transparent;
   color: #d6f8a1;
   font-size: 14px;
   line-height: 1.35;
   font-weight: 500;
   text-align: left;
   white-space: normal;
-  margin-bottom: 8px;
 }
 #editor .tryIt svg {flex-shrink:0}
 #editor .tryIt:hover {background:#cefb7425}
 #editor .tryIt::after {content:'›';font-size:21px}
 .learnHint {color: var(--lime)}
+.inside small#waveStatus {
+  color: var(--lime);
+  display: block;
+  padding: 4px 2px;
+}
+.waveState {display: flex; align-items: center; gap: 6px}
+.waveState button {flex: none; font-size: 13px; padding-inline: 5px}
+.waveState:has(#waveStatus:empty), .waveState:has(#waveStatus:not(:empty)) + .waveHint {display: none !important}
+#wavePulse {
+  position: fixed;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 12px #15151fb0;
+  pointer-events: none;
+  opacity: 0;
+}
+#opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--lime);
+  font-size: 16px;
+  pointer-events: none;
+}
+body[data-drawn] #opening, body:has(#error:not([hidden])) #opening, .watching.sleep #invite {display:none}
+#soundState.active {color: var(--lime)}
+#prompt {max-width: 96vw; text-align: center; white-space: normal}
+#invite {flex-wrap: wrap; justify-content: center}
+#inviteText {overflow-wrap: anywhere}
+#seeGesture {color:var(--lime); font-size:14px}
+.tile .draftTime {
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+  color: #d6d6e8;
+}
+.blendMode {display:flex; align-items:center; gap:6px; min-width:0}
+.blendMode select {max-width:100%; min-width:0}
+.mapping :is(.slotHint, .limitHint) {display:block; line-height:1.35; font-size:14px; color:#cccdda}
+.mapping .exampleButton, .inside > .spread .exampleButton {
+  color: #c5dcff;
+  background: #82baff14;
+  padding-inline: 9px;
+  font-size: 14px;
+  gap: 5px;
+  white-space: normal;
+}
+.mapping .exampleButton { flex: none; }
+#studio .exampleButton svg { width: 17px; }
+.exampleSheet { width: min(526px, 94vw); }
+.exampleSheet .exampleChange { color: var(--vm-ink); font-size: 16px; }
+.examplePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.exampleStill {
+  display: grid;
+  gap: 7px;
+  text-align: center;
+  font-size: 14px;
+}
+.exampleStill canvas { width: 100%; border-radius: 10px; }
+.exampleActions { display: flex; gap: 10px; flex-wrap: wrap; }
+.exampleActions button { flex: auto; }
+.mapping .limitHint {color: #ffce97}
+.syncStart {
+  display: grid;
+  gap: 2px;
+  padding: 6px 12px 12px;
+  background: #ffffff08;
+  border-radius: 14px;
+}
+#sheet .syncStart .countdown {justify-self:start; padding:0; color:var(--lime)}
 @media (max-width:390px){
   header .dockLabel small {display:none}
 }

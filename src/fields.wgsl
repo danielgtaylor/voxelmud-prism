@@ -14,7 +14,16 @@ struct Building {
  let address=vec2f(f32(idx%48u),f32(idx/48u))-24.+floor(scroll);
  let key=hash(address+17.3);
  let bandID=fract(dot(address,vec2f(.041,.083))+.085*key);
- let level=fade(spectrum(bandID)*1.1*f.c.z);
+ let scale=max(.137*f.shape.x,length(f.bounds.zw)/16.);
+ let offset=vec2f(f.b.w,f.c.x)*2.-1.;
+ let base=address-scroll+.5;
+ var level=fade(spectrum(bandID)*1.1*f.c.z);
+ if(f.touch.z>0.){
+   // Use one projected point per lot so all six corners rise together.
+   let lot=rot((f.c.y-.5)*TAU)*vec2f(base.x-base.y,.5*(base.x+base.y))*scale;
+   let delta=lot+offset*f.bounds.zw-f.touch.xy;
+   level+=f.touch.z*.92*exp(-dot(delta,delta)*5.);
+ }
  let h=.07+(.22+2.6*f.a.z)*(key*key*.78+level*(.67+key));
  let width=.96-.54*f.a.w;
  var foot=corner;
@@ -24,9 +33,7 @@ struct Building {
    z*=1.-corner.y;
  }
  let g=address-scroll+.5+width*(foot-.5);
- let scale=max(.137*f.shape.x,length(f.bounds.zw)/16.);
  let screen=rot((f.c.y-.5)*TAU)*vec2f(g.x-g.y,.50*(g.x+g.y)-z+.9)*scale;
- let offset=vec2f(f.b.w,f.c.x)*2.-1.;
  let clip=(screen/f.bounds.zw+offset)*vec2f(1.,-1.);
  return Building(vec4f(clip,.5-(g.x+g.y+z)*.008,1.),corner,vec4f(f32(face),h,key,level));
 }

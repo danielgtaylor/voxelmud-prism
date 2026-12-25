@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { resolve } from 'node:path'
 export default {
   plugins: [
     {
@@ -8,8 +9,10 @@ export default {
       },
       async load(id) {
         if (id !== '\0prism-worklet') return
-        this.addWatchFile('src/features.ts')
-        this.addWatchFile('src/worklet.js')
+        // Vite resolves relative watch paths as imports of this virtual
+        // module in development, where there is no containing directory.
+        for (const input of ['src/features.ts', 'src/partials.ts', 'src/worklet.js'])
+          this.addWatchFile(resolve(input))
         const result = await build({
           entryPoints: ['src/worklet.js'],
           bundle: true,

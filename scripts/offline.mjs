@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { encode } from '../src/rack.ts'
+import { encode, invitation } from '../src/rack.ts'
 import { studies } from '../src/presets.ts'
 const root = '/music/prism/'
 const types = {
@@ -124,7 +124,7 @@ try {
   await author.click('.switch button:text-is("Code")')
   assert.equal(await author.inputValue('textarea'), encode(studies[6].scene))
   await author.click('.switch button:text-is("Link")')
-  await author.click('.shareOptions summary')
+  assert(await author.isVisible('.countdown'))
   await author.click('.countdown')
   const invite = await author.inputValue('textarea')
   assert(invite.startsWith(address + '#' + encode(studies[6].scene) + '!'))
@@ -134,11 +134,26 @@ try {
   assert.equal(friend.url(), address)
   await friend.click('#share')
   assert.equal(await friend.inputValue('textarea'), invite)
+  const title = 'Sunset 🌅 #2 <i>sky</i>'
+  await author.check('#includeTitle')
+  await author.fill('[aria-label="Title to share"]', title)
+  const named = await author.inputValue('textarea')
+  assert.equal(named.split('#').at(-1), invite.split('#').at(-1))
+  assert.equal(invitation(named).title, title)
+  const namedPlayer = await openHosted(named)
+  assert.equal(await namedPlayer.textContent('#title'), title)
+  assert.equal(namedPlayer.url(), address)
+  await namedPlayer.click('#share')
+  assert.equal(await namedPlayer.inputValue('textarea'), invite, 're-sharing a title requires opt-in')
+  await namedPlayer.close()
   await friend.click('button:has-text("Open code")')
-  await friend.fill('textarea', invite)
+  await friend.fill('textarea', named.slice(address.length + 1))
   await friend.waitForSelector('.sceneCheck canvas')
+  assert.equal(await friend.textContent('.sceneCheck strong'), title)
+  assert.equal(await friend.locator('.sceneCheck strong i').count(), 0)
   await friend.click('button:text-is("Open scene")')
   await friend.waitForSelector('#invite')
+  assert.equal(await friend.textContent('#title'), title)
   console.log('Hosted edition shared a fragment and timer in two isolated profiles')
   assert.deepEqual(errors, [])
   console.log(

@@ -5,8 +5,8 @@ import WebKit
 // The app source also contains a literal HTML tag for second-generation
 // sharing. Only modify the opening tag at the beginning of the document.
 func sharedPage(_ page: String, _ op: String) -> String? {
-  guard op.utf8.count <= 10264,
-    op.range(of: #"\A[A-Za-z0-9_~.!-]+\z"#, options: .regularExpression) != nil,
+  guard op.utf8.count <= 10460,
+    op.range(of: #"\A(?:t1~[A-Za-z0-9_-]{1,192}#)?[A-Za-z0-9_~.!-]+\z"#, options: .regularExpression) != nil,
     let start = page.range(of: #"<html lang="en">"#)
   else { return nil }
   return page.replacingCharacters(in: start, with: #"<html lang="en" data-invite="\#(op)">"#)
@@ -18,6 +18,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
   let page = Bundle.main.url(forResource: "Prism", withExtension: "html")!
   let test = CommandLine.arguments.contains("--smoke")
   let capture = SystemTap()
+  let media = MediaExport()
   private var sending = false
   private var recovery = Recovery()
   private var askingToReload = false
@@ -31,6 +32,8 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       self, contentWorld: .page, name: "prismAudio")
     config.userContentController.addScriptMessageHandler(
       self, contentWorld: .page, name: "prismShare")
+    config.userContentController.addScriptMessageHandler(
+      self, contentWorld: .page, name: "prismExport")
     web = WKWebView(frame: .zero, configuration: config)
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -67,8 +70,13 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       window.makeKeyAndOrderFront(nil)
       NSApp.activate()
     } else {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 18) {
-        print("WebKit timeout")
+      // WebKit suspends animation frames in an unordered window. Let
+      // the test exercise the same canvas as a real capture without focus.
+      window.ignoresMouseEvents = true
+      window.setContentSize(NSSize(width: 800, height: 600))
+      window.orderFrontRegardless()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+        print("WebKit timeout waiting for preview or capture")
         exit(1)
       }
     }
@@ -86,6 +94,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
   func applicationWillTerminate(_ notification: Notification) { capture.stop() }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     capture.stop()
+    media.reset()
     sending = false
     if test { print("WebKit terminated during smoke test"); exit(1) }
     guard !askingToReload else { return }
@@ -130,7 +139,15 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
     replyHandler: @escaping (Any?, String?) -> Void
   ) {
-    guard !test, message.frameInfo.isMainFrame, web.url == page, let op = message.body as? String
+    guard message.frameInfo.isMainFrame, web.url == page else {
+      replyHandler(nil, "Unavailable")
+      return
+    }
+    if message.name == "prismExport" {
+      media.receive(message.body, window: window, test: test, reply: replyHandler)
+      return
+    }
+    guard !test, let op = message.body as? String
     else {
       replyHandler(nil, "Unavailable")
       return
@@ -196,6 +213,25 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       if (!ui.includes('Sunroof') || ui.includes('First Light')) throw Error('Unexpected demo choices')
       document.querySelector('#close').click()
       document.querySelector('#make').click()
+      const $ = s => document.querySelector(s)
+      const wait = async (f, label) => {
+        const until = performance.now()+7500
+        while(performance.now()<until && !f()) await new Promise(r=>setTimeout(r,40))
+        if (!f()) throw Error(label+' · '+document.visibilityState+' · '+($('#captureStatus')?.textContent || ''))
+      }
+      const tips = $('.inside .exampleButton')
+      tips.click()
+      const tiles = [...document.querySelectorAll('.examplePair canvas')]
+      await wait(() => tiles.length === 2 && tiles.every(c =>
+        c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((n,i) => i%4 !== 3 && n>40)
+      ), 'Missing Make examples')
+      $('#close').click()
+      if (document.activeElement !== tips) throw Error('Lost focus after closing tips')
+      tips.click()
+      $('.exampleActions .primary').click()
+      // This window never becomes key. Check the DOM target independently of :focus styling.
+      if (document.activeElement !== $('#knob-2')) throw Error('Expected Count slider, got ' + document.activeElement.outerHTML.slice(0,120))
+      if (!$('#undo').disabled) throw Error('Viewing an example created an edit')
       document.querySelector('.addFx').click()
       document.querySelector('.chooser .tile').click()
       if (document.querySelector('.audition .apply').disabled) throw Error('No preview')
@@ -207,7 +243,29 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
       document.querySelector('#sheet .switch button:last-child').click()
       const code = document.querySelector('#sheet textarea').value
       if (link.split('#')[1] !== code) throw Error('No offline code')
-      return [isSecureContext,!!navigator.gpu,!!navigator.mediaDevices,'Preview, undo and share',code.length]
+      $('#captureScene').click()
+      const take = async () => {
+        await wait(()=>$('#captureStart:enabled'), 'No live preview')
+        $('#captureStart').click()
+        await wait(()=>$('#captureSave'), 'No capture')
+        const media = $('#capturePreview')
+        await wait(()=>media.naturalWidth || media.readyState >= 2, 'Preview could not decode')
+        const probe = document.createElement('canvas').getContext('2d')
+        probe.drawImage(media, 0, 0, 32, 32)
+        if (new Set(probe.getImageData(0, 0, 32, 32).data).size < 12) throw Error('Blank capture')
+        $('#captureSave').click()
+        await wait(()=>$('#captureStatus').textContent.includes('Saved on'), 'Export bridge')
+      }
+      await take()
+      $('#captureAgain').click()
+      const video = !$('#captureVideo').disabled
+      if (video) {
+        $('#captureVideo').click()
+        $('#captureLength').value = '3'
+        await take()
+      }
+      return [isSecureContext,!!navigator.gpu,!!navigator.mediaDevices,'Make examples, focus, preview, undo and share',code.length,
+        video ? 'PNG and video' : 'PNG only']
       """, arguments: [:], in: nil, in: .page
     ) { result in
       switch result {
@@ -236,5 +294,5 @@ if CommandLine.arguments.contains("--test-meter") {
 let app = NSApplication.shared
 let delegate = App()
 app.delegate = delegate
-app.setActivationPolicy(delegate.test ? .prohibited : .regular)
+app.setActivationPolicy(delegate.test ? .accessory : .regular)
 app.run()

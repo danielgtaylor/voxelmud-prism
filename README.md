@@ -9,9 +9,10 @@ Prism turns music into moving pictures. Clap to launch fireworks, sing to stir w
 ## Try it
 
 1. Prism opens on **Hyperbloom** the first time. Press **Play** to fly through the arches to **Sunroof**, or open the sound menu beside it to choose **Room mic** or a local song. Ask the people around you before using the mic.
-2. Tap the preset name or press **B**. Try **Sky parade**, **Copper maze** or **Wet paint**. Choose **Perform** and let the controls fade. Double-tap the picture for fullscreen where supported.
+2. Tap the preset name or press **B**. Try **Sky parade**, **Copper maze** or **Wet paint**. Choose **Perform** and let the controls fade. Drag to steer or stir the picture whenever you like. Record four bars with **Make → Loop gesture** to replay in either mode. Double-tap the picture for fullscreen where supported.
 3. Choose **Make** to see the layers. Try **Audio → Bounce**, drag it onto a slider, then drag the colored name sideways to change how far the beat moves it. Choose **Learn** in the preset picker for three guided experiments.
 4. **Share → Copy link** puts the scene in the address. Friends can play or remix it without an account. Audio stays on your device. For a listening party, cue the same song separately and choose **Start together in 2 min**.
+5. **Share → Capture image or clip** makes a PNG or timed video. Choose a crop and review it before saving. Video is silent unless you choose to include a local song.
 
 [Walkthrough and recipes](docs/guide.md) · [All 52 sources, 36 effects and their controls](docs/tools.md)
 
