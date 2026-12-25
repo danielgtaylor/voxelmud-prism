@@ -63,6 +63,11 @@ struct Building {
  return vec4f(wall*(.63-.21*uv.y)+paint*(trim*.78+edge*.13)+lamp*windows*(1.3-.54*uv.y),1.);
 }
 
+// One row of the noise in noise2.
+fn ground(x:f32,row:f32)->f32{
+ let u=fract(x);let i=vec2f(floor(x),row);
+ return mix(hash(i),hash(i+vec2f(1.,0.)),u*u*(3.-2.*u));
+}
 // Field 11, Ridgelines. A stack of paper silhouettes, each with its
 // own parallax speed and a different window onto the live waveform.
 fn ridgelines(p:vec2f,t:f32)->vec3f{
@@ -73,30 +78,42 @@ fn ridgelines(p:vec2f,t:f32)->vec3f{
  let r=length(sun*vec2f(1.,aspect));
  let radius=(.13+.53*f.a.z)*sqrt(aspect);
  let pixel=f.screen.w/f.shape.x;
- var c=mix(tint(1.),tint(.67),.78*smoothstep(-.35,1.45,-q.y));
- let distance=r-radius;
- c+=tint(.81)*glow(distance*5.)*.23;
- let disk=mix(tint(.40),tint(.61),fade(.38-sun.y/sqrt(aspect)/radius*.56));
- let cuts=smoothstep(.0,.2,sun.y)*smoothstep(.38,.47,abs(fract(sun.y*21.)-.5));
- c=mix(c,disk,(1.-cuts)*(1.-smoothstep(-pixel,pixel,distance)));
- // Wind-streaks across the face of the sun.
- let wind=noise2(vec2f(q.x*1.8+.55*t,q.y*54.));
- c=mix(c,tint(.99),.48*smoothstep(.75,1.,wind));
- for(var k=0;k<6;k++){
+ // Nearest ridge first. Stop at the first one that covers this pixel.
+ var c=vec3f(0.);
+ var seen=1.;
+ let tall=.24+.74*f.a.w;
+ let valley=glow((q.x-sun.x)*1.85);
+ for(var k=5;k>=0;k--){
    let j=f32(k);
    let scroll=(.05*t+f.shape.y*.62)*(.31+j*.32);
    let x=q.x*(1.19-.089*j)+scroll+13.7*j;
-   let hill=noise2(vec2f(x,4.))+.37*noise2(vec2f(x*3.,5.))+.088*noise2(vec2f(x*12.,7.))-.72;
+   let rise=spectrum(.06+.16*j);
+   let base=.065+.153*j+.18*valley-f.c.z*rise*.22;
+   // Skip a ridge whose highest possible peak is well below this pixel.
+   if(q.y<base-.72*tall-.117*f.c.z-.25){continue;}
+   let hill=ground(x,4.)+.37*ground(x*3.,5.)+.088*ground(x*12.,7.)-.72;
    let u=fract(.46+.235*q.x+.127*j);
    let waveY=filtered(abs(u*2.-1.),0.,.5)*.117;
-   let rise=spectrum(.06+.16*j);
-   let valley=glow((q.x-sun.x)*1.85);
-   let line=.065+.153*j+(.24+.74*f.a.w)*hill+.18*valley-f.c.z*(rise*.22+waveY);
+   let line=base+tall*hill-f.c.z*waveY;
    let gap=q.y-line;
    let paper=tint(.57-.112*j+.05*fade(gap*2.6));
    let edge=glow(gap*75.)*(.06+.11*rise);
    let shade=glow(gap*28.)*.21;
-   c=mix(c*(1.-shade),paper+edge*tint(.94),smoothstep(-pixel,pixel,gap));
+   let cover=smoothstep(-pixel,pixel,gap);
+   c+=seen*cover*(paper+edge*tint(.94));
+   seen*=(1.-cover)*(1.-shade);
+   if(cover>=1.){break;}
+ }
+ if(seen>0.){
+   var sky=mix(tint(1.),tint(.67),.78*smoothstep(-.35,1.45,-q.y));
+   let distance=r-radius;
+   sky+=tint(.81)*glow(distance*5.)*.23;
+   let disk=mix(tint(.40),tint(.61),fade(.38-sun.y/sqrt(aspect)/radius*.56));
+   let cuts=smoothstep(.0,.2,sun.y)*smoothstep(.38,.47,abs(fract(sun.y*21.)-.5));
+   sky=mix(sky,disk,(1.-cuts)*(1.-smoothstep(-pixel,pixel,distance)));
+   // Wind-streaks across the face of the sun.
+   let wind=noise2(vec2f(q.x*1.8+.55*t,q.y*54.));
+   c+=seen*mix(sky,tint(.99),.48*smoothstep(.75,1.,wind));
  }
  return c*(.96+.086*grain);
 }
@@ -197,15 +214,23 @@ fn arc(p:vec2f,t:f32)->vec3f{
  let x=p.x-between.x;
  for(var j=0;j<5;j++){
    let k=f32(j);
+   let shown=fade(1.+4.*f.c.w-k);
+   if(shown<=0.){break;}
    let z=vec2f(u*7.+39.*k,t*11.+k);
-   let noise=noise2(z)-.5+.44*(noise2(z*3.)-.5)+.19*(noise2(z*9.)-.5);
    let fork=k*.21*sin(u*8.+t*3.5+k*4.8);
-   let dy=p.y-(y+sqrt(taper)*(noise*(.17+.39*power)+fork*(.17+voltage)));
+   var dy=p.y-y;
+   if(taper>0.){
+     // The fine kinks only show close to the wire.
+     let reach=sqrt(taper)*(.17+.39*power);
+     dy-=sqrt(taper)*fork*(.17+voltage)+reach*(noise2(z)-.5);
+     let kinks=1.-smoothstep(.2,.35,abs(dy));
+     if(kinks>0.){dy-=kinks*reach*(.44*(noise2(z*3.)-.5)+.19*(noise2(z*9.)-.5));}
+   }
    let d=length(vec2f(x,dy));
    let width=.002+.0035*power;
    let wire=glow(d/(width+px))*width/(width+px);
    let hue=tint(.26+k*.17);
-   let lit=fade(1.+4.*f.c.w-k)/(.97+k*1.14);
+   let lit=shown/(.97+k*1.14);
    c+=lit*power*((hue+.9)*wire*1.95+hue*(.59*glow(d*48.)+.15*glow(d*10.)));
  }
  let rim=glow((tip-.062-.038*voltage)/(.003+px));

@@ -135,7 +135,7 @@ The renderer recycles three full-size temporary textures. Feedback and Scan swap
 
 When the picture changes size, Feedback and Scan sample the old trail at the new size. Crossfade keeps the outgoing frame through a resize and applies the 1.25-second dissolve after the Master stack so the next scene builds its own history.
 
-Prism uses frame intervals and periodic GPU or queue timings to adjust resolution. Clouds and Veils have their own pixel budget, from roughly 350,000 pixels at full quality to 120,000 at minimum quality. Small pictures use fewer pixels. Fine wisps may look softer when resolution drops.
+Prism uses frame intervals and periodic GPU or queue timings to adjust resolution. Clouds, Veils, Aurora and Mist have their own pixel budget, from roughly 350,000 pixels at full quality to 120,000 at minimum quality. Small pictures use fewer pixels. Fine wisps may look softer when resolution drops.
 
 [FeatureBank](../src/features.ts) estimates 22 signals from the final mix, including Drive for sustained energy, Build for a rise over recent bars and Return for a strong attack after a lull. The modulator combines several signals into Bounce for a total of 23 standard audio controls. Attacks and pitch are estimates. The optional [Parts analyzer](../src/stems.ts) adds 15 controls, five spectra and five reconstructed waveform sources. Only scenes using a part waveform need inverse transforms. The audio worklet also supplies a 128-sample signed scope, stereo side trace when available, and 64 spectrum bins. Stereo left and right are reconstructed from mid and side. The native tap and analyser fallback are mono. Use Scope XY with Waveform for a delayed second axis on mono sources.
 

@@ -75,11 +75,13 @@ fn distanceTo(p:vec3f,i:u32)->f32{
   let node=f.bodies[i];
   return length(p-node.xyz)-node.w;
 }
+fn wobble()->f32{return .012+.037*f.look.x+.02*f.shape.w;}
 fn jelly(v:vec3f,t:f32)->f32{
-  let detail=f.shape.w;
-  let frequency=3.5+4.4*detail;
-  let p=v+(.012+.037*f.look.x+.02*detail)*sin(v.yzx*frequency+
-    vec3f(t*.92,-t,t*.68)+.66*sin(4.3*v.zxy+t));
+  let frequency=3.5+4.4*f.shape.w;
+  return beads(v+wobble()*sin(v.yzx*frequency+
+    vec3f(t*.92,-t,t*.68)+.66*sin(4.3*v.zxy+t)));
+}
+fn beads(p:vec3f)->f32{
   var d=distanceTo(p,0u);
   d=join(d,distanceTo(p,1u),.31);
   d=join(d,distanceTo(p,2u),.28);
@@ -117,22 +119,40 @@ fn chrome(p:vec3f,n:vec3f,t:f32)->vec3f{
 
 fn blob(uv:vec2f,t:f32,pixel:f32)->vec3f{
   if(dot(uv,uv)>10.){return vec3f(0.);}
+  // Rays run straight down z. March only from the front of the first
+  // swollen bead on the way to just past the middle of the last one. A ray
+  // that misses them all needs a single distance for its halo.
+  var z=-1.;
+  var back=1.;
+  var near=-100.;
+  var level=0.;
+  for(var i=0u;i<10u;i++){
+    let bead=f.bodies[i];
+    let v=uv-bead.xy;
+    let inside=sq(bead.w+.2)-dot(v,v);
+    if(inside>near){near=inside;level=bead.z;}
+    if(inside>0.){z=max(z,bead.z+sqrt(inside));back=min(back,bead.z-2.*wobble());}
+  }
+  if(near<=0.){z=level;back=level;}
+  // Most of the wobble does not change along the ray.
+  let frequency=3.5+4.4*f.shape.w;
+  let sway=wobble();
+  let fixed=vec3f(uv.y*frequency+t*.92,.66*sin(4.3*uv.x+t)-t,
+    sway*sin(uv.x*frequency+t*.68+.66*sin(4.3*uv.y+t)));
   var d=1.;
-  var z=.96;
   var closest=2.;
-  for(var i=0;i<33;i++){
-    d=jelly(vec3f(uv,z),t);
+  for(var i=0;i<24;i++){
+    d=beads(vec3f(uv+sway*sin(vec2f(fixed.x+.66*sin(4.3*z+t),fixed.y+z*frequency)),z+fixed.z));
     closest=min(closest,d);
-    if(d<pixel*.56 || z<-.81){break;}
-    z-=d*.72;
+    // A step can land just below the surface. The next one backs out.
+    if(abs(d)<pixel*.8 || z<=back){break;}
+    z-=d;
   }
   if(d>pixel*.9){return tint(.22)*.32*exp(-closest*7.);}
   let p=vec3f(uv,z);
-  let e=vec2f(.0018,-.0018);
-  // Tetrahedral gradient uses four field samples.
-  let n=e.xyy*jelly(p+e.xyy,t)+e.yyx*jelly(p+e.yyx,t)
-       +e.yxy*jelly(p+e.yxy,t)+e.xxx*jelly(p+e.xxx,t);
-  return chrome(p,n*inverseSqrt(max(1e-15,dot(n,n))),t);
+  let e=vec2f(.0018,0.);
+  let n=vec3f(jelly(p+e.xyy,t),jelly(p+e.yxy,t),jelly(p+e.yyx,t))-d;
+  return chrome(p-vec3f(0.,0.,d),n*inverseSqrt(max(1e-15,dot(n,n))),t);
 }
 fn silk(p:vec2f,t:f32)->vec3f{
   if(dot(p,p)>7.03){return vec3f(0.);}
@@ -168,11 +188,13 @@ fn prism(p:vec2f,t:f32)->vec3f{
   var c=vec3f(0.);
   for(var i=0;i<5;i++){
     let k=f32(i);
+    let shown=fade(2.+f.shape.w*4.-k);
+    if(shown<=0.){break;}
     uv=abs(uv)-vec2f(.54+.125*cos(t*.71+k),.115);
     uv=rot(.5+.67*sin(t*(.12+.45*f.look.y)+k)+f.look.x*1.4)*uv*1.41;
     let d=abs(length(uv)-.265-.064*sin(k*2.+t));
     let light=.016/(d+.014);
-    c+=tint(.5+.47*cos(k*1.2+2.*r-.62*t))*light*(1.1+.34*sin(k+t))*fade(2.+f.shape.w*4.-k);
+    c+=tint(.5+.47*cos(k*1.2+2.*r-.62*t))*light*(1.1+.34*sin(k+t))*shown;
   }
   return c*(1.-smoothstep(.63,1.4,r));
 }
@@ -285,7 +307,11 @@ fn aurora(p:vec2f,t:f32)->vec3f{
   let land=hills(q.x)-.025;
   let haze=tint(.43)*(.34*exp(-sq((q.y-.26)*2.84)));
   var color=haze*.46+tint(.08)*.12;
-  if(q.y<sea+distant){
+  // Both outlines fade over two pixels, because large pictures draw this
+  // small and enlarge it. A hard edge would turn into stairs.
+  let px=f.screen.w/f.shape.x;
+  let far=smoothstep(-px,px,q.y-sea-distant);
+  if(far<1.){
     let energy=spectrum(fade(.5+q.x*.28));
     // Thin bright curtains, viewed almost edge-on. Vertical streaks
     // stretch up from their irregular lower edges and taper into the sky.
@@ -307,10 +333,9 @@ fn aurora(p:vec2f,t:f32)->vec3f{
       color+=c*leaf*(.54*feather*vertical+.39*glow(h*54.)+.1*glow(h*10.));
     }
     color+=haze;
-  }else{
-    color=tint(.1)*.2*(1.-smoothstep(sea+distant,sea+.08,q.y));
   }
-  if(q.y>sea+land){color*=.12;}
+  color=mix(color,tint(.1)*.2*(1.-smoothstep(sea+distant,sea+.08,q.y)),far);
+  color*=1.-.88*smoothstep(-px,px,q.y-sea-land);
   if(p.y>sea){
     color*=.59+.13*shimmer;
     color+=.08*tint(.71)*exp(-below*4.)*glow(ripple*3.);
@@ -452,6 +477,8 @@ fn geode(p:vec2f,t:f32)->vec3f{
  var col=vec3f(.009,.012,.035);
  for(var j=0;j<8;j++){
    let i=f32(j);
+   let shown=fade(2.+6.*detail-i);
+   if(shown<=0.){break;}
    let k=1.31/clamp(dot(q,q),.18,1.86);
    q=turn*(abs(q)*k-split);
    scale*=k;
@@ -462,7 +489,7 @@ fn geode(p:vec2f,t:f32)->vec3f{
    let light=glow(d/(line+aa))*line/(line+aa)+.23*glow(d*7.);
    let gem=glow(abs(q.x*q.y)*41.);
    let dye=tint(.48+.46*sin(i*1.67+t*.5+1.65*r+.52*p.x));
-   col+=(dye*(.88*light+.21*gem)+.21*light*light)*fade(2.+6.*detail-i)*(.86-.069*i);
+   col+=(dye*(.88*light+.21*gem)+.21*light*light)*shown*(.86-.069*i);
  }
  return col*1.72;
 }

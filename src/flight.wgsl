@@ -223,7 +223,9 @@ fn veils(ray:vec3f)->vec3f{
  let sound=f.coat.y;
  let live=f.bodies[4].xy;
  let drift=vec3f(.077,-.044,.0)*f.clock.x;
- let jitter=hash(floor(pos.xy))-.5;
+ // Neighboring pixels start at evenly spread depths (interleaved gradient
+ // noise), so the filter in enlarge averages many more steps than one ray has.
+ let jitter=fract(52.9829189*fract(dot(floor(pos.xy),vec2f(.06711056,.00583715))));
  let scatter=.11+.44*f.a.w;
  // Clear a soft opening through the near mist at the cursor. Distant
  // clouds remain visible through it, even when the path bends away.
@@ -232,27 +234,34 @@ fn veils(ray:vec3f)->vec3f{
  var col=vec3f(0.);
  var trans=1.;
  // Short steps near the viewer keep fast wisps from skipping a frame.
- for(var j=0;j<44;j++){
-   let u=(f32(j)+.5+.46*jitter)/44.;
+ for(var j=0;j<36;j++){
+   let u=(f32(j)+jitter)/36.;
    let t=.42+u*(8.+14.*u);
    let delta=ray*t;
    let road=station(delta.z);
    let offset=eye.xy+delta.xy-road.xy;
    let edge=length(offset);
-   let note=vec2f(road.zw*.63+live*.58)*sound;
-   let hz=fade(.48+.29*sin(offset.x*.87+offset.y*.44)+.17*cos(t*.62));
-   let stripe=spectrum(hz)*sound;
    let q=(origin+delta)*.375+drift;
    let base=vapor(q);
    let b=vapor(q*2.+vec3f(7.,.1,8.)+base*.71);
-   let v=vapor(q*4.+vec3f(1.,8.,13.)+b*scatter*1.53);
-   let w=vapor(q*8.+vec3f(14.,1.,27.)+v*.8);
-   let fbm=base*.46+.265*b+.175*v+.10*w;
    let ripple=(.04+.15*f.a.w)*sin(offset.x*1.85+offset.y+4.*b+3.*base);
    let channel=smoothstep(.05,.96,edge/(.48+f.b.x*4.6)+ripple)*
      (1.-opening*(1.-smoothstep(5.,15.,t)));
-   let field=fbm+ripple*.51+note.x*.084+stripe*.061+f.a.z*.32-.751;
-   let rayStep=(8.+28.*u)/44.;
+   if(channel<.004){continue;}
+   let note=vec2f(road.zw*.63+live*.58)*sound;
+   let hz=fade(.48+.29*sin(offset.x*.87+offset.y*.44)+.17*cos(t*.62));
+   let stripe=spectrum(hz)*sound;
+   let broad=base*.46+.265*b+ripple*.51+note.x*.084+stripe*.061+f.a.z*.32-.751;
+   // The fine noise shapes edges and shading. Leave it at its average in
+   // air too thin to become cloud, and drop the finest scale far away.
+   var v=.5;
+   var w=.5;
+   if(broad>-.25){
+     v=vapor(q*4.+vec3f(1.,8.,13.)+b*scatter*1.53);
+     if(t<13.){w=vapor(q*8.+vec3f(14.,1.,27.)+v*.8);}
+   }
+   let field=broad+.175*v+.10*w;
+   let rayStep=(8.+28.*u)/36.;
    let density=channel*smoothstep(-.036,.125,field)*smoothstep(.4,1.8,t);
    let alpha=1.-exp(-density*rayStep*(.55+1.32*f.coat.w));
    let rim=glow((field-.017)*26.);
@@ -269,7 +278,11 @@ fn veils(ray:vec3f)->vec3f{
 }
 @fragment fn enlarge(@builtin(position)pos:vec4f)->@location(0) vec4f{
  let uv=pos.xy/f.bounds.xy;
- let d=.63/f.after.xy;
- let avg=readAt(uv+d)+readAt(uv-d)+readAt(uv+vec2f(d.x,-d.y))+readAt(uv+vec2f(-d.x,d.y));
- return vec4f(.4*readAt(uv)+.15*avg,1.);
+ let center=readAt(uv);
+ if(f.op.x==0.){return vec4f(center,1.);}
+ // Two thirds of a texel makes this an even average of 3 x 3 texels, the
+ // reach of the jitter in Clouds. Veils have no jitter and stay sharper.
+ let d=.667/f.after.xy;
+ let around=readAt(uv+d)+readAt(uv-d)+readAt(uv+vec2f(d.x,-d.y))+readAt(uv+vec2f(-d.x,d.y));
+ return vec4f(mix(around*.25,center,select(0.,.4,f.op.y==3.)),1.);
 }

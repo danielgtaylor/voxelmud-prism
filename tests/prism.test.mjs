@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, keywords, starterEffect } from '../src/guide.ts'
-import { catalog, isSource, name as toolName } from '../src/rack.ts'
+import { catalog, isSoft, isSource, name as toolName } from '../src/rack.ts'
 import { studies } from '../src/presets.ts'
 import {
   BOUNCE,
@@ -104,6 +104,11 @@ test('a new scene can join the beat of music that is already playing', () => {
   assert.equal(clock.seconds, 1)
   clock.reset(120)
   assert.equal(clock.beats, 0)
+})
+
+test('only Aurora and Mist are drawn small and enlarged', () => {
+  const soft = catalog.flatMap((d, id) => d.variants.filter((_, mode) => isSoft({ id, mode })))
+  assert.deepEqual(soft, ['Aurora', 'Mist'])
 })
 
 test('every preset has a unique, editable and shareable rack', () => {
@@ -787,6 +792,8 @@ test('a scene knows every shader pass it can need before it is drawn', () => {
   const names = (s) => [...scenePasses(s)].sort().join(' ')
   const bloom = structuredClone(studies.find((s) => s.name === 'Hyperbloom').scene)
   assert.equal(names(bloom), 'blur composite effect fiber generate passage present reduce')
+  const sky = structuredClone(studies.find((s) => s.name === 'Midnight sun').scene)
+  assert.ok(scenePasses(sky).has('enlarge'))
   for (const b of blocks(bloom)) b.on = false
   assert.equal(names(bloom), 'composite present')
   const used = new Set()

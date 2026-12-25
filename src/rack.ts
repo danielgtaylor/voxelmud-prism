@@ -367,6 +367,9 @@ export const isTerrain = (b: Pick<Block, 'id' | 'mode'>) => b.id === 2 && b.mode
 export const isType = (b: Pick<Block, 'id' | 'mode'>) => b.id === 2 && b.mode >= 14
 export const isCloud = (b: Pick<Block, 'id' | 'mode'>) => b.id === 0 && b.mode >= 6 && b.mode < 10
 export const isLandscape = (b: Pick<Block, 'id' | 'mode'>) => b.id === 0 && b.mode >= 10 && b.mode < 15
+// Large canvases draw Aurora and Mist small and enlarge them. Mist is smooth, and
+// Aurora fades the outlines of its hills over two pixels, so neither shows stairs.
+export const isSoft = (b: Pick<Block, 'id' | 'mode'>) => b.id === 0 && (b.mode === 3 || b.mode === 4)
 const landscapes = [
   spec(
     'Skyline',
@@ -666,6 +669,7 @@ export function scenePasses(s: Scene) {
     if (isVolume(source)) add('cloudPass', 'enlarge')
     else if (source.id === FLIGHT) add('flightSky', 'finishFlight')
     else add(sourcePass(source))
+    if (isSoft(source)) add('enlarge')
     if (isInk(source) || isWatercolor(source)) add('advect')
     addEffects(fx)
   }

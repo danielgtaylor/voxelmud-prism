@@ -14,6 +14,7 @@ import {
   colors,
   waveFeed,
   drawingPart,
+  isSoft,
   isParticle,
   catalog,
   isPath,
@@ -871,8 +872,11 @@ async function initialize(
               device.queue.writeBuffer(emitter.buffer, 0, cloud.data, 0, cloud.count * particleStride)
           }
           const raw = fresh(mix)
-          if (isVolume(b)) {
-            if (!noise) {
+          const volume = isVolume(b)
+          // Keep the cost independent of a Retina display's pixel count.
+          const budget = max(120000, 350000 * quality * quality)
+          if (volume || (isSoft(b) && w * h > 2 * budget)) {
+            if (volume && !noise) {
               noise = surface(257, 257, false, false, true)
               device.queue.writeTexture(
                 { texture: noise.tex },
@@ -881,13 +885,19 @@ async function initialize(
                 [257, 257],
               )
             }
-            // Keep volume sampling independent of a Retina display's pixel count.
-            const budget = max(120000, 350000 * quality * quality)
             const scale = min(1, Math.sqrt(budget / (w * h)))
             clouds ??= surface(Math.ceil(w * scale), Math.ceil(h * scale))
             f[36] = clouds.tex.width
             f[37] = clouds.tex.height
-            run('cloudPass', f, clouds.view, empty, noise)
+            if (volume) run('cloudPass', f, clouds.view, empty, noise)
+            else {
+              const shrink = f[36] / w
+              f[0] *= shrink
+              f[1] *= shrink
+              f[2] *= shrink
+              f[3] /= shrink
+              run('generate', f, clouds.view)
+            }
             run('enlarge', f, raw.view, clouds)
           } else if (b.id === FLIGHT) {
             run('flightSky', f, raw.view)
