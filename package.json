@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
+    "kernel": "node scripts/instruments/kernel.mjs",
     "smoke": "node scripts/smoke.mjs",
     "mac": "npm run build && sh mac/build.sh",
     "release:mac": "npm run mac && sh vmkit/native/release.sh Prism Prism-Mac.zip"

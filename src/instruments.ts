@@ -1,5 +1,6 @@
 // One cached causal convolution per audio hop. Predict part activity and
 // a six-way mask for every band, including the unassigned backing.
+import { convolver } from './convolve.ts'
 import { PartScope } from './stems.ts'
 // Calibrated separately. Harsh vocals compete with buzzing guitars, and
 // the small network needs a lower threshold for bright synth notes.
@@ -9,12 +10,19 @@ const sat = (x: number) => Math.min(1, Math.max(0, x))
 type Stage = {
   delay: number
   history: Float32Array
+  // Rounded up to whole blocks of 16. Only the last stage has spare outputs.
   output: Float32Array
   weights: Float32Array
   bias: Float32Array
 }
 export class Instruments {
   private layers: Stage[] = []
+  private kernel: ReturnType<typeof convolver>
+  // False where wasm is refused and the slower JavaScript loop runs.
+  readonly simd: boolean
+  // The inputs of one stage that aren't zero, and where their weights start.
+  private value: Float32Array
+  private at: Uint32Array
   private midpoint: number[]
   private peak = 0
   private frames = 0
@@ -41,25 +49,41 @@ export class Instruments {
       this.totalMs = this.count = 0
     }
   }
-  constructor(model: string, size = 48) {
+  constructor(model: string, size = 48, wasm = true) {
     this.midpoint = size === 48 ? quickOffset : detailOffset
-    const data = Uint8Array.from(atob(model), (ch) => ch.charCodeAt(0)).buffer
+    const kernel = (this.kernel = convolver(wasm))
+    this.simd = kernel.simd
+    const inputs = 3 * Math.max(56, size)
+    this.value = kernel.floats(inputs)
+    this.at = kernel.offsets(inputs)
+    // Plain loops build Detail in a third of the time that Uint8Array.from
+    // needs. That is short enough not to drop a frame.
+    const text = atob(model),
+      data = new ArrayBuffer(text.length),
+      raw = new Uint8Array(data)
+    for (let i = 0; i < raw.length; i++) raw[i] = text.charCodeAt(i)
     let pos = 0,
       width = 56
     for (const delay of [1, 1, 2, 4, 8, 0]) {
       const n = delay ? size : 5 + 6 * 56
       const count = width * (delay ? 3 : 1)
-      const bias = new Float32Array(data, pos, n)
+      const outputs = Math.ceil(n / 16) * 16
+      const bias = kernel.floats(outputs)
+      bias.set(new Float32Array(data, pos, n))
       const scale = new Float32Array(data, pos + 4 * n, n)
       const bytes = new Int8Array(data, pos + 8 * n, n * count)
-      const weights = Float32Array.from(bytes, (v, i) => v * scale[Math.floor(i / count)])
+      const weights = kernel.floats(outputs * count)
+      for (let i = 0, k = 0; i < n; i++) {
+        const row = (i >> 4) * 16 * count + (i & 15)
+        for (let j = 0; j < count; j++) weights[row + 16 * j] = bytes[k++] * scale[i]
+      }
       pos += n * (8 + count)
       this.layers.push({
         delay,
         weights,
         bias,
-        history: new Float32Array((2 * delay + 1) * width),
-        output: new Float32Array(n),
+        history: kernel.floats((2 * delay + 1) * width),
+        output: kernel.floats(outputs),
       })
       width = n
     }
@@ -100,19 +124,26 @@ export class Instruments {
     }
     // Histories are oldest first, including the current frame. Each filter
     // reads three slices at its dilation. The last projection uses one.
+    const { value, at } = this
     for (const { delay, history, weights, bias, output } of this.layers) {
-      const step = delay * x.length
-      if (delay) history.copyWithin(0, x.length)
+      const width = x.length,
+        step = delay * width
+      if (delay) history.copyWithin(0, width)
       history.set(x, 2 * step)
-      let w = 0
-      for (let i = 0; i < output.length; i++) {
-        let value = bias[i] + (delay >= 2 ? 0.6 * x[i] : 0)
-        for (let start = 0; start < history.length; start += step || x.length) {
-          const end = start + x.length
-          for (let j = start; j < end; j++) value += weights[w++] * history[j]
-        }
-        output[i] = delay ? Math.max(0, value) : value
-      }
+      // A stage ends by clipping at zero, so about half of the next one's
+      // inputs are zero. Leave them out.
+      let count = 0,
+        start = 0
+      for (let slice = 0; slice < history.length; slice += step || width)
+        for (let j = slice; j < slice + width; j++, start += 16)
+          if (history[j] !== 0) {
+            value[count] = history[j]
+            at[count++] = start
+          }
+      this.kernel.convolve(weights, start, value, at, count, bias, output)
+      if (delay)
+        for (let i = 0; i < output.length; i++)
+          output[i] = Math.max(0, output[i] + (delay >= 2 ? 0.6 * x[i] : 0))
       x = output
     }
     this.frames++

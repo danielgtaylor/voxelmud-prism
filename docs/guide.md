@@ -180,5 +180,6 @@ Use Node 24 and npm, plus Xcode command line tools for the Mac app. The default 
 | `node scripts/reaction.mjs` | Compare silence and music at the same render time. Append `--stats` for frame measurements across all scenes. |
 | `node scripts/reaction.mjs --stats --pulses` | Compare silence with a repeated synthesized kick on all 70 scenes |
 | `SCENES="Heat haze" node scripts/reaction.mjs --solo` | Render one scene with music and no captions. Use comma-separated names to customize a reel. |
+| `npm run kernel` | Recompile the inner loop of the instrument model after editing `scripts/instruments/convolve.rs`. Needs Rust with the wasm32-unknown-unknown target. Regular builds and tests use the checked-in bytes. |
 | `node scripts/instruments/pages.mjs` | Build the standalone Stem Lab and standalone scene players. Add `--report` after evaluation to rebuild the listening charts. |
 | `node scripts/preview.mjs` | Record the local demo and mix the matching WAV |
