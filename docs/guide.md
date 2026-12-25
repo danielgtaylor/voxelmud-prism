@@ -127,7 +127,7 @@ To watch together, cue the same recording independently, select **Start together
 
 ## Inside the renderer
 
-[Scene definitions and codec](../src/rack.ts) · [70 editable presets](../src/presets.ts) · [Particle simulation](../src/particles.ts) · [WebGPU passes](../src/renderer.ts) · [Shaders](../src/stage.wgsl) · [Offbeat fields](../src/fields.wgsl) · [Flight camera](../src/flight.ts) · [Flight shaders](../src/flight.wgsl) · [Modulation](../src/modulation.ts)
+[Scene definitions and codec](../src/rack.ts) · [70 editable presets](../src/presets.ts) · [Particle simulation](../src/particles.ts) · [WebGPU passes](../src/renderer.ts) · [Pipelines](../src/pipelines.ts) · [Shaders](../src/stage.wgsl) · [Offbeat fields](../src/fields.wgsl) · [Flight camera](../src/flight.ts) · [Flight shaders](../src/flight.wgsl) · [Modulation](../src/modulation.ts)
 
 A scene has up to four layers. Each starts with Field, Geometry, Wave or Flight. The variants include advected dye, procedural fields, a rotating grid, stars, a spring-driven gel, polar traces and a stereo XY plot. Each layer processes its effects from top to bottom. Layer 1 is the base. Additional layers combine through Screen, Add, Cutout, Normal, Multiply, Difference, Mask, Lighten or Refract. Master processes the composite. All 36 effects support masking and can repeat within a scene budget of 24 effects. Feedback, Scan, Culture and Water share a limit of four time effects.
 

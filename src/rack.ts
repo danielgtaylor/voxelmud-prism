@@ -610,6 +610,68 @@ export const fresh = (
 export function blocks(s: Scene) {
   return [...s.layers.flatMap((l) => [l.source, ...l.fx]), ...s.master]
 }
+// Every shader pass, named after its fragment or compute entry point. The
+// slowest to build come first.
+export const passes = [
+  'generate',
+  'advect',
+  'passage',
+  'land',
+  'effect',
+  'finishFlight',
+  'fiber',
+  'bead',
+  'building',
+  'xyTrace',
+  'stamp',
+  'cloudPass',
+  'spark',
+  'grow',
+  'composite',
+  'reduce',
+  'blur',
+  'present',
+  'enlarge',
+  'flightSky',
+] as const
+export type Pass = (typeof passes)[number]
+// One pass draws each source. Flight takes two of its own.
+export function sourcePass(b: Block): Pass {
+  if (isParticle(b)) return 'spark'
+  if (b.id === 0 && b.mode === 10) return 'building'
+  if (isCloud(b)) return 'bead'
+  if (isThread(b)) return 'fiber'
+  if (isTerrain(b)) return 'land'
+  if (isBrush(b)) return 'stamp'
+  if (b.id === 2 && (b.mode === 7 || isPath(b))) return 'xyTrace'
+  return 'generate'
+}
+export const isVolume = (b: Block) => b.id === FLIGHT && (b.mode === 1 || b.mode === 3)
+export const effectPass = (b: Block): Pass => (b.id === 7 && b.mode >= 4 ? 'passage' : 'effect')
+export const usesBlur = (b: Block) => b.id === 16 || b.id === 18 || b.id === 33 || b.id === 35
+// Every pass this scene may need, whatever its links and the window size do.
+export function scenePasses(s: Scene) {
+  const all = new Set<Pass>(['composite', 'present'])
+  const add = (...names: Pass[]) => names.forEach((n) => all.add(n))
+  const addEffects = (fx: Block[]) => {
+    for (const b of fx) {
+      if (!b.on) continue
+      add(effectPass(b))
+      if (b.id === 36 || b.id === 38) add('reduce', 'grow')
+      if (usesBlur(b)) add('reduce', 'blur')
+    }
+  }
+  for (const { source, fx } of s.layers) {
+    if (!source.on) continue
+    if (isVolume(source)) add('cloudPass', 'enlarge')
+    else if (source.id === FLIGHT) add('flightSky', 'finishFlight')
+    else add(sourcePass(source))
+    if (isInk(source) || isWatercolor(source)) add('advect')
+    addEffects(fx)
+  }
+  addEffects(s.master)
+  return all
+}
 export function fits(s: Scene, add: Block[]) {
   const all = blocks(s).concat(add)
   return (

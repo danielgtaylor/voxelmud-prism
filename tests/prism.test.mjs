@@ -27,7 +27,9 @@ import {
   link,
   lfoID,
   oscillator,
+  passes,
   removeLFO,
+  scenePasses,
 } from '../src/rack.ts'
 import { Particles, capacity } from '../src/particles.ts'
 import { FlightPath } from '../src/flight.ts'
@@ -779,4 +781,28 @@ test('LFO travel is bipolar and an audio source moves in one direction', () => {
   assert.deepEqual(links.map(s => s.bipolar), [true, false])
   assert.equal(sliderRanges(links).stacked, true)
   assert.deepEqual(sliderRanges(links).bands, [[[-25, 25]], [[0, 50]]])
+})
+
+test('a scene knows every shader pass it can need before it is drawn', () => {
+  const names = (s) => [...scenePasses(s)].sort().join(' ')
+  const bloom = structuredClone(studies.find((s) => s.name === 'Hyperbloom').scene)
+  assert.equal(names(bloom), 'blur composite effect fiber generate passage present reduce')
+  for (const b of blocks(bloom)) b.on = false
+  assert.equal(names(bloom), 'composite present')
+  const used = new Set()
+  catalog.forEach((spec, id) =>
+    spec.variants.forEach((_, mode) => {
+      const s = fresh()
+      const b = Object.assign(block(id), { mode, on: true })
+      if (isSource(id)) s.layers = [{ ...layer(id), source: b, fx: [] }]
+      else s.master = [b]
+      for (const pass of scenePasses(s)) used.add(pass)
+    }),
+  )
+  const shaders = ['stage', 'fields', 'flight'].map((f) =>
+    readFileSync(new URL('../src/' + f + '.wgsl', import.meta.url), 'utf8'),
+  )
+  const entries = [...shaders.join('\n').matchAll(/@(?:fragment|compute @workgroup_size\(8,8\))\s*fn (\w+)/g)]
+  assert.deepEqual([...used].sort(), entries.map((m) => m[1]).sort())
+  assert.deepEqual([...used].sort(), [...passes].sort())
 })

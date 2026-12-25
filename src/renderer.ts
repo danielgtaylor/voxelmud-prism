@@ -1,11 +1,9 @@
 import { FlightPath, cloudNoise } from './flight.ts'
-import flightShader from './flight.wgsl?raw'
 import { loadPigment, Watercolor } from './watercolor.ts'
 import { Particles, capacity, particleStride } from './particles.ts'
 import { WaveRows, columns, rows } from './rows.ts'
 import type { Instruments } from './instruments.ts'
-import stage from './stage.wgsl?raw'
-import fields from './fields.wgsl?raw'
+import { pipelines, usesDepth } from './pipelines.ts'
 import { bendTrack, ringCount } from './track.ts'
 import { frameProbe, type Sample } from './timing.ts'
 import { PathClock } from './clocks.ts'
@@ -16,10 +14,8 @@ import {
   colors,
   waveFeed,
   drawingPart,
-  isBrush,
   isParticle,
   catalog,
-  isThread,
   isPath,
   FLIGHT,
   isSource,
@@ -28,10 +24,15 @@ import {
   isCloud,
   isLandscape,
   isTerrain,
+  isVolume,
   hasHistory,
+  usesBlur,
+  sourcePass,
+  effectPass,
   type Scene,
   type Block,
   type Route,
+  type Pass,
 } from './rack.ts'
 
 // Frame is a single, 16-byte aligned uniform block. See Frame in stage.wgsl.
@@ -185,9 +186,11 @@ const slices = 57
 const stride = frameLength * 4
 const knobOffset = 436,
   opOffset = 448
+// Resolves once the first scene can be drawn, or any scene when none is given.
 export async function renderer(
   canvas: HTMLCanvasElement,
   onError: (msg: string, memory: boolean) => void = console.error,
+  first?: Scene,
 ) {
   const adapter = await navigator.gpu?.requestAdapter()
   if (!adapter) throw Error('Prism needs WebGPU. Try Safari 26 or recent Chrome on HTTPS or localhost.')
@@ -195,7 +198,7 @@ export async function renderer(
     requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
   })
   try {
-    return await initialize(canvas, device, onError)
+    return await initialize(canvas, device, onError, first)
   } catch (e) {
     device.destroy()
     throw e
@@ -206,6 +209,7 @@ async function initialize(
   canvas: HTMLCanvasElement,
   device: GPUDevice,
   onError: (msg: string, memory: boolean) => void,
+  first?: Scene,
 ) {
   const probe = frameProbe(device)
   device.addEventListener('uncapturederror', (e) => {
@@ -226,155 +230,14 @@ async function initialize(
     return ctx
   }
   const ctx = configure(canvas)
-  const module = device.createShaderModule({
-    code: stage + '\n' + fields + '\n' + flightShader,
-    label: 'Prism layers',
-  })
-  const info = await module.getCompilationInfo?.()
-  const errors = info?.messages.filter((m) => m.type === 'error')
-  if (errors?.length) throw Error(errors.map((m) => m.lineNum + ' ' + m.message).join('\n'))
+  const shaders = await pipelines(device, format, first)
+  const { base, aux, write } = shaders.layouts
   const data = new Float32Array(frameLength * slices)
   const uniform = device.createBuffer({
     size: data.byteLength,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   })
   const sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
-  const vis = GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE
-  const base = device.createBindGroupLayout({
-    entries: [
-      {
-        binding: 0,
-        visibility: vis | GPUShaderStage.VERTEX,
-        buffer: { type: 'uniform', hasDynamicOffset: true },
-      },
-      { binding: 1, visibility: vis, texture: {} },
-      { binding: 2, visibility: vis, sampler: {} },
-    ],
-  })
-  const aux = device.createBindGroupLayout({
-    entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT | GPUShaderStage.VERTEX, texture: {} }],
-  })
-  const write = device.createBindGroupLayout({
-    entries: [
-      { binding: 1, visibility: GPUShaderStage.COMPUTE, storageTexture: { format: 'rgba16float' } },
-    ],
-  })
-  const layout = device.createPipelineLayout({ bindGroupLayouts: [base, aux] })
-  function pipeline(entryPoint: string) {
-    const tube = entryPoint === 'passage' || entryPoint === 'land'
-    return device.createRenderPipelineAsync({
-      layout,
-      primitive: tube || entryPoint === 'fiber' ? { topology: 'triangle-strip' } : undefined,
-      depthStencil:
-        tube || entryPoint === 'building' || entryPoint === 'finishFlight'
-          ? { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
-          : undefined,
-      vertex: {
-        module,
-        buffers:
-          entryPoint === 'spark'
-            ? [
-                {
-                  arrayStride: particleStride * 4,
-                  stepMode: 'instance',
-                  attributes: [0, 1, 2].map((shaderLocation) => ({
-                    shaderLocation,
-                    offset: shaderLocation * 16,
-                    format: 'float32x4' as const,
-                  })),
-                },
-              ]
-            : undefined,
-        entryPoint:
-          entryPoint === 'finishFlight'
-            ? 'buildFlight'
-            : entryPoint === 'bead'
-              ? 'pointField'
-              : entryPoint === 'spark'
-                ? 'sparkVertex'
-                : entryPoint === 'fiber'
-                  ? 'strand'
-                  : entryPoint === 'building'
-                    ? 'tower'
-                    : entryPoint === 'land'
-                      ? 'ridge'
-                      : tube
-                        ? 'ride'
-                        : entryPoint === 'xyTrace'
-                          ? 'segment'
-                          : entryPoint === 'stamp'
-                            ? 'brush'
-                            : 'vertex',
-      },
-      fragment: {
-        module,
-        entryPoint,
-        targets: [
-          {
-            format: entryPoint === 'present' ? format : 'rgba16float',
-            blend:
-              entryPoint === 'fiber' || entryPoint === 'spark' || entryPoint === 'bead'
-                ? {
-                    color: { operation: 'add', srcFactor: 'one', dstFactor: 'one' },
-                    alpha: { operation: 'max', srcFactor: 'one', dstFactor: 'one' },
-                  }
-                : entryPoint === 'xyTrace' || entryPoint === 'stamp'
-                  ? {
-                      color: { operation: 'max', srcFactor: 'one', dstFactor: 'one' },
-                      alpha: { operation: 'max', srcFactor: 'one', dstFactor: 'one' },
-                    }
-                  : undefined,
-          },
-        ],
-      },
-    })
-  }
-  const [
-    generate,
-    flightSky,
-    flightMesh,
-    cloudPass,
-    enlarge,
-    xyTrace,
-    stamp,
-    fiber,
-    spark,
-    bead,
-    grow,
-    land,
-    building,
-    passage,
-    effect,
-    reduce,
-    blur,
-    composite,
-    present,
-    advect,
-  ] = await Promise.all([
-    pipeline('generate'),
-    pipeline('flightSky'),
-    pipeline('finishFlight'),
-    pipeline('cloudPass'),
-    pipeline('enlarge'),
-    pipeline('xyTrace'),
-    pipeline('stamp'),
-    pipeline('fiber'),
-    pipeline('spark'),
-    pipeline('bead'),
-    pipeline('grow'),
-    pipeline('land'),
-    pipeline('building'),
-    pipeline('passage'),
-    pipeline('effect'),
-    pipeline('reduce'),
-    pipeline('blur'),
-    pipeline('composite'),
-    pipeline('present'),
-    device.createComputePipelineAsync({
-      layout: device.createPipelineLayout({ bindGroupLayouts: [base, write] }),
-      compute: { module, entryPoint: 'advect' },
-    }),
-  ])
   function surface(w: number, h: number, ink = false, traces = false, noise = false) {
     const tex = device.createTexture({
       size: [w, h],
@@ -500,7 +363,7 @@ async function initialize(
             },
           ],
         })
-        p.setPipeline(present)
+        p.setPipeline(shaders.render('present'))
         p.setBindGroup(0, previous.group, [0])
         p.setBindGroup(1, (dissolve.still ?? empty).extra)
         p.draw(3)
@@ -740,14 +603,14 @@ async function initialize(
           return f
         }
         function run(
-          pipe: GPURenderPipeline,
+          pass: Pass,
           f: Float32Array,
           out: GPUTextureView,
           first = empty,
           second = empty,
           emitter?: Emitter,
         ) {
-          const depthTest = pipe === passage || pipe === land || pipe === building || pipe === flightMesh
+          const depthTest = usesDepth(pass)
           if (depthTest)
             depth ??= device.createTexture({
               size: [w, h],
@@ -763,37 +626,37 @@ async function initialize(
                   depthStoreOp: 'discard',
                 }
               : undefined,
-            timestampWrites: timer?.writes(pipe === present),
+            timestampWrites: timer?.writes(pass === 'present'),
             colorAttachments: [
               {
                 view: out,
-                loadOp: pipe === flightMesh ? 'load' : 'clear',
+                loadOp: pass === 'finishFlight' ? 'load' : 'clear',
                 storeOp: 'store',
                 clearValue: [0, 0, 0, 1],
               },
             ],
           })
-          p.setPipeline(pipe)
+          p.setPipeline(shaders.render(pass))
           p.setBindGroup(0, first.group, [f.byteOffset])
           p.setBindGroup(1, second.extra)
           if (emitter) {
             p.setVertexBuffer(0, emitter.buffer)
             p.draw(6, emitter.cloud.count)
-          } else if (pipe === flightMesh) {
+          } else if (pass === 'finishFlight') {
             // Six faces per cube or a hexagonal column with a cap.
             if (f[449] === 0) p.draw(36, 32 * 12 * 12)
             else p.draw(54, 32 * 20)
-          } else if (pipe === bead) p.draw(6, 64 * Math.round(5 + 43 * f[knobOffset + 2]))
-          else if (pipe === fiber) p.draw(258, Math.ceil(8 + 176 * f[knobOffset + 2]))
-          else if (pipe === building) p.draw(18, 48 * 48)
-          else if (pipe === land) p.draw(columns * 2, rows - 1)
-          else if (pipe === passage) {
+          } else if (pass === 'bead') p.draw(6, 64 * Math.round(5 + 43 * f[knobOffset + 2]))
+          else if (pass === 'fiber') p.draw(258, Math.ceil(8 + 176 * f[knobOffset + 2]))
+          else if (pass === 'building') p.draw(18, 48 * 48)
+          else if (pass === 'land') p.draw(columns * 2, rows - 1)
+          else if (pass === 'passage') {
             p.draw(162, ringCount - 3, 0, 1)
             // Instance zero fills only the distant opening. A mask can
             // reveal the original picture there, just as on the walls.
             if (f[456]) p.draw(3, 1)
-          } else if (pipe === xyTrace) p.draw(6, 127)
-          else if (pipe === stamp) p.draw(6, Math.ceil(8 + 184 * f[knobOffset + 2]))
+          } else if (pass === 'xyTrace') p.draw(6, 127)
+          else if (pass === 'stamp') p.draw(6, Math.ceil(8 + 184 * f[knobOffset + 2]))
           else p.draw(3)
           p.end()
         }
@@ -863,9 +726,9 @@ async function initialize(
               f[16] = elapsed / count
               // Use the existing 4x reduction for fine lines on large canvases.
               const seeds = max(w, h) > 1080 ? lo[0] : input
-              if (seeds !== input) run(reduce, f, seeds.view, input)
+              if (seeds !== input) run('reduce', f, seeds.view, input)
               for (let i = 0; i < count; i++) {
-                run(grow, f, pair[1].view, pair[0], seeds)
+                run('grow', f, pair[1].view, pair[0], seeds)
                 pair.reverse()
               }
               other = pair[0]
@@ -885,17 +748,17 @@ async function initialize(
                   subpixel.set(b, pixels - Math.floor(pixels))
                 }
               }
-            } else if (b.id === 16 || b.id === 18 || b.id === 33 || b.id === 35) {
+            } else if (usesBlur(b)) {
               f[451] = 0
-              run(reduce, f, lo[1].view, input)
-              run(blur, f, lo[0].view, lo[1])
+              run('reduce', f, lo[1].view, input)
+              run('blur', f, lo[0].view, lo[1])
               const g = data.subarray(index * frameLength, ++index * frameLength)
               g.set(f)
               g[451] = 1
-              run(blur, g, lo[1].view, lo[0])
+              run('blur', g, lo[1].view, lo[0])
               other = lo[1]
             }
-            run(b.id === 7 && b.mode >= 4 ? passage : effect, f, out.view, input, other)
+            run(effectPass(b), f, out.view, input, other)
             if (hasHistory(b) && b.id !== 36 && b.id !== 38) {
               // Normalized sampling resizes the old trail in this very pass.
               // Only matching surfaces may rotate back into the scratch pool.
@@ -943,7 +806,7 @@ async function initialize(
               palette(f, s, f[knobOffset + 5], shades)
             }
             const p = encoder.beginComputePass({ timestampWrites: timer?.writes() })
-            p.setPipeline(advect)
+            p.setPipeline(shaders.advect!)
             p.setBindGroup(0, dye[0].group, [f.byteOffset])
             p.setBindGroup(1, dye[1].storage)
             p.dispatchWorkgroups(dye[0].tex.width / 8, dye[0].tex.height / 8)
@@ -1008,7 +871,7 @@ async function initialize(
               device.queue.writeBuffer(emitter.buffer, 0, cloud.data, 0, cloud.count * particleStride)
           }
           const raw = fresh(mix)
-          if (b.id === FLIGHT && (b.mode === 1 || b.mode === 3)) {
+          if (isVolume(b)) {
             if (!noise) {
               noise = surface(257, 257, false, false, true)
               device.queue.writeTexture(
@@ -1024,34 +887,13 @@ async function initialize(
             clouds ??= surface(Math.ceil(w * scale), Math.ceil(h * scale))
             f[36] = clouds.tex.width
             f[37] = clouds.tex.height
-            run(cloudPass, f, clouds.view, empty, noise)
-            run(enlarge, f, raw.view, clouds)
+            run('cloudPass', f, clouds.view, empty, noise)
+            run('enlarge', f, raw.view, clouds)
           } else if (b.id === FLIGHT) {
-            run(flightSky, f, raw.view)
-            run(flightMesh, f, raw.view)
+            run('flightSky', f, raw.view)
+            run('finishFlight', f, raw.view)
           } else
-            run(
-              emitter
-                ? spark
-                : b.id === 0 && b.mode === 10
-                  ? building
-                  : isCloud(b)
-                    ? bead
-                    : isThread(b)
-                      ? fiber
-                      : isTerrain(b)
-                        ? land
-                        : isBrush(b)
-                          ? stamp
-                          : b.id === 2 && (b.mode === 7 || isPath(b))
-                            ? xyTrace
-                            : generate,
-              f,
-              raw.view,
-              empty,
-              plume,
-              emitter,
-            )
+            run(sourcePass(b), f, raw.view, empty, plume, emitter)
           const top = stack(raw, l.fx, mix)
           if (mix === empty && f[442] === 1) {
             mix = top
@@ -1061,7 +903,7 @@ async function initialize(
           const g = data.subarray(index * frameLength, ++index * frameLength)
           g.set(f)
           g[449] = mix === empty ? 3 : l.blend
-          run(composite, g, dest.view, mix, top)
+          run('composite', g, dest.view, mix, top)
           mix = dest
         }
         const image = stack(mix, s.master)
@@ -1075,7 +917,7 @@ async function initialize(
           dissolve.still = undefined
         }
         end[451] = dissolve.fade
-        run(present, end, target.getCurrentTexture().createView(), image, dissolve.still)
+        run('present', end, target.getCurrentTexture().createView(), image, dissolve.still)
         device.queue.writeBuffer(uniform, 0, data, 0, index * frameLength)
         timer?.resolve(encoder)
         device.queue.submit([encoder.finish()])
@@ -1130,7 +972,9 @@ async function initialize(
     return [max(1, Math.round(w * dpr)), max(1, Math.round(h * dpr))]
   }
   return {
-    lost: device.lost,
+    // The app starts over, with the current scene first.
+    lost: Promise.race([device.lost, shaders.failed]),
+    ready: shaders.ready,
     // False means there is no finished picture at this size. Render one.
     present(quality: number) {
       const [width, height] = size(quality)
@@ -1156,12 +1000,14 @@ async function initialize(
     destroy() {
       ctx.unconfigure()
       dest.unconfigure()
+      shaders.stop()
       main?.dispose()
       preview?.dispose()
       uniform.destroy()
       device.destroy()
     },
     thumbnail(c: HTMLCanvasElement, s: Scene, t = 0) {
+      shaders.require(s)
       if (!preview || preview.w !== c.width || preview.h !== c.height) {
         preview?.dispose()
         thumb.width = c.width

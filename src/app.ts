@@ -176,10 +176,14 @@ let resumeSource: Source | undefined,
   resuming = false
 const olderRipples: number[][] = []
 let gpu: Awaited<ReturnType<typeof renderer>> | undefined
+// The last scene whose shaders were ready.
+let shown = scene
 let reset = true,
   dirty = true,
   // Show the picture again without changing it, unless its size changed.
   repaint = true,
+  // The next scene fades in once it can be drawn.
+  fading = false,
   editing = false,
   watching = false,
   drift = false,
@@ -1558,7 +1562,7 @@ function traverse(offset: number, automatic = false) {
   changeBeat = 0
   driftAt = performance.now()
   // A held picture has no time to finish a crossfade.
-  if (dissolve && !reduced() && item.code !== waiting) gpu?.transition()
+  if (dissolve && !reduced() && item.code !== waiting) fading = true
   if (!automatic) retryScene()
   scene = restoreProject(item)!
   const guest = 'receivedTitle' in item && item.receivedTitle ? { title: item.receivedTitle } : undefined
@@ -1837,7 +1841,12 @@ function frame(time: number) {
     }
     repaint = false
   }
-  if (gpu && (!frozen || reset || dirty)) {
+  // Right after an update the browser still builds shaders. A new scene waits
+  // for its own while the last one plays on, or while a frozen picture stays.
+  const next = editor.displayed(scene)
+  const ready = !!gpu?.ready(next)
+  if (ready) shown = next
+  if (gpu && (ready ? !frozen || reset || dirty : !frozen && shown !== next && gpu.ready(shown))) {
     // A frozen picture answers edits and resizing, but its smoothing, touch
     // and sound hold still. A new scene still needs its first step.
     const still = frozen && !reset
@@ -1877,7 +1886,7 @@ function frame(time: number) {
           touch[j] += (goal[j] - touch[j]) * (1 - Math.exp(-dt / (goal[2] ? 0.028 : 0.115)))
       if (!goal[2] && touch[2] < 0.001) touch[2] = 0
     }
-    const displayed = editor.displayed(scene)
+    const displayed = shown
     const need =
       !frozen &&
       sound.active &&
@@ -1923,13 +1932,15 @@ function frame(time: number) {
     if (measureCost && !reset) budget.observe(ms)
     const meter = editing && measureCost ? timing.frame(now, ms, art, budget.quality) : undefined
     try {
+      if (ready && fading) gpu.transition()
+      if (ready) fading = false
       gpu.render(
         displayed,
         frozen ? 0 : dt,
         knobs,
         touch,
         [ripple, ...olderRipples],
-        reset,
+        reset && ready,
         heardFrame.spectrum,
         heardFrame.scope,
         heardFrame.side,
@@ -1967,7 +1978,7 @@ function frame(time: number) {
       }
     }
     if (failures && (stable += dt) >= 60) failures = 0
-    reset = dirty = repaint = false
+    if (ready) reset = dirty = repaint = false
   }
   if (gpu && dialog.open) {
     try {
@@ -2037,7 +2048,7 @@ async function launch() {
       if (!owner || gpu !== owner) return
       if (memory) recover(message, true)
       else graphicsError(message)
-    })
+    }, editor.displayed(scene))
     owner = r
     gpu = r
     get('#error').hidden = true
