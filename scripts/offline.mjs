@@ -42,6 +42,10 @@ try {
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => {
+    window.asked = 0
+    navigator.storage.persist = async () => !!++window.asked
+  })
   const code = encode(studies.find((s) => s.name === 'Paper dolls').scene)
   page.setDefaultTimeout(8000)
   await page.goto(url + '#' + code)
@@ -53,6 +57,7 @@ try {
   // The status follows a new release while Settings stays open.
   await page.tap('#settings')
   await page.waitForSelector('#offlineStatus:has-text("Ready to use offline")')
+  assert.equal(await page.evaluate(() => window.asked), 0, 'opening Prism asks for nothing')
   release = '\n// next release'
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.getRegistration()).update()
@@ -76,6 +81,8 @@ try {
   await page.tap('#scenes')
   await page.tap('.library .shelf:nth-child(2) .tile')
   await page.waitForTimeout(300)
+  await page.tap('#heart')
+  assert.equal(await page.evaluate(() => window.asked), 1, 'a favorite asks the browser to keep it')
   await ctx.setOffline(true)
   await page.reload()
   await page.waitForSelector('body[data-drawn] #play')

@@ -379,6 +379,12 @@ function checkpoint() {
   next.length = 0
   historyUI()
 }
+// Browsers may clear the offline copy and saved scenes of a page that is rarely
+// opened. Ask to keep them once something is saved. Safari and Chrome decide
+// without a prompt, and nothing changes if they refuse.
+function keepStorage() {
+  if (!native) void navigator.storage?.persist?.().catch(() => {})
+}
 const storageWarning = 'Storage unavailable for some changes. Save again when space is available. A code keeps active masks only.'
 function saveDraft(from?: string) {
   const warned = library.memory
@@ -542,6 +548,7 @@ get('#redo').onclick = () => restore(next, previous)
 get('#shuffle').onclick = () => editor.shuffle()
 get('#heart').onclick = () => {
   const on = library.star(scene, get('#title').textContent!)
+  if (on) keepStorage()
   notify(
     library.memory
       ? storageWarning
@@ -560,6 +567,7 @@ function save() {
     'Save a copy',
     () => {
       library.save(scene, input.value)
+      keepStorage()
       session.received = undefined
       session.from = input.value.trim() || sceneTitle(scene)
       selectedKey = library.saved[0].key
