@@ -55,12 +55,12 @@ const manifest = JSON.stringify(
     display: 'standalone',
     background_color: '#090912',
     theme_color: '#090912',
-    icons: [{ src: './prism.png', sizes: '1024x1024', type: 'image/png' }],
+    icons: [{ src: './prism.png', sizes: '512x512', type: 'image/png' }],
   },
   null,
   2,
 )
-const png = readFileSync('media/prism.png')
+const png = readFileSync('media/prism-512.png')
 writeFileSync(site + 'index.html', installed)
 writeFileSync(site + 'prism.png', png)
 writeFileSync(site + 'manifest.webmanifest', manifest)
